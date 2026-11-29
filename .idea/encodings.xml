@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
   <component name="Encoding">
+    <file url="file://$PROJECT_DIR$/backend/api-gateway/src/main/java" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/backend/booking-service/src/main/java" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/backend/catalogue-service/src/main/java" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/backend/payment-service/src/main/java" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/backend/provider-service/src/main/java" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/backend/review-service/src/main/java" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/backend/user-service/user/src/main/java" charset="UTF-8" />
   </component>
 </project>
