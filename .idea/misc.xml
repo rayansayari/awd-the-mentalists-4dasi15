@@ -14,6 +14,7 @@
         <option value="$PROJECT_DIR$/backend/review-service/pom.xml" />
         <option value="$PROJECT_DIR$/backend/payment-service/pom.xml" />
         <option value="$PROJECT_DIR$/backend/api-gateway/pom.xml" />
+        <option value="$PROJECT_DIR$/backend/notification-service/notification/pom.xml" />
       </list>
     </option>
   </component>

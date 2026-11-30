@@ -8,6 +8,7 @@
         <sourceTestOutputDir name="target/generated-test-sources/test-annotations" />
         <outputRelativeToContentRoot value="true" />
         <module name="api-gateway" />
+        <module name="notification" />
         <module name="provider-service" />
         <module name="user" />
       </profile>
@@ -33,6 +34,7 @@
       <module name="eruka_server" options="-parameters" />
       <module name="eruka_server.main" options="-parameters" />
       <module name="eruka_server.test" options="-parameters" />
+      <module name="notification" options="-parameters" />
       <module name="payment-service" options="-parameters" />
       <module name="provider-service" options="-parameters" />
       <module name="review-service" options="-parameters" />

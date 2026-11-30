@@ -4,6 +4,7 @@
     <file url="file://$PROJECT_DIR$/backend/api-gateway/src/main/java" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/backend/booking-service/src/main/java" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/backend/catalogue-service/src/main/java" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/backend/notification-service/notification/src/main/java" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/backend/payment-service/src/main/java" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/backend/provider-service/src/main/java" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/backend/review-service/src/main/java" charset="UTF-8" />
