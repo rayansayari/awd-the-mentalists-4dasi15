@@ -7,6 +7,7 @@ Microservice de gestion des **prestataires** (profils, compétences, zones d'int
 | Nom | `provider-service` |
 | Port | `8083` |
 | Base MySQL | `provider_db` (indépendante) |
+| Dépendance | User Service (`user.service.url`, défaut `http://localhost:8081`) |
 | Stack | Java 17, Spring Boot 3.5.6, Spring Data JPA, MySQL 8, Eureka Client |
 
 ## Architecture
@@ -18,6 +19,7 @@ com.awd.provider
 ├── controller   (REST)
 ├── service      (logique métier)
 ├── repository   (Spring Data JPA)
+├── client       (UserClient : appel REST au User Service)
 ├── entity       (Provider, Skill, ProviderSkill, InterventionZone, Availability)
 ├── dto / mapper
 ├── exception    (GlobalExceptionHandler)
@@ -26,6 +28,8 @@ com.awd.provider
 ```
 
 `userId` référence un utilisateur du **User Service** (simple `Long`, aucune entité User ici).
+
+> **Le Provider Service ne crée plus de prestataire.** Le compte (nom, prénom, email, image, rôle `PROVIDER`) est créé et géré dans le **User Service** (`POST /api/v1/auth/register` avec `role=PROVIDER`). Ici on ne stocke que le **profil** (description, années d'expérience, statut) + compétences, zones et disponibilités. Nom/prénom/email sont lus à la volée auprès du User Service (`UserClient`, le header `Authorization` est relayé).
 
 ## Prérequis
 
@@ -50,7 +54,8 @@ Le routage vers ce service est fait par l'API Gateway (routes statiques, configu
 
 ## Endpoints
 
-**Providers** : `POST/GET /api/providers`, `GET/PUT/DELETE /api/providers/{id}`, `PATCH /api/providers/{id}/activate|suspend`
+**Providers** : `GET /api/providers`, `GET/PUT/DELETE /api/providers/{id}`, `GET /api/providers/by-user/{userId}` (initialise le profil local au premier appel, si l'utilisateur a le rôle `PROVIDER`), `PATCH /api/providers/{id}/activate|suspend`  
+~~`POST /api/providers`~~ supprimé : la création se fait dans le User Service.
 
 **Skills** : `POST/GET /api/skills`, `GET/PUT/DELETE /api/skills/{id}`
 
@@ -62,8 +67,9 @@ Le routage vers ce service est fait par l'API Gateway (routes statiques, configu
 
 ## Règles métier
 
-- Provider créé en `PENDING` ; `activate` → `ACTIVE`, `suspend` → `SUSPENDED` (409 si déjà dans cet état).
-- Email Provider unique (409). Nom de Skill unique (409).
+- Profil Provider initialisé en `PENDING` à partir d'un utilisateur `PROVIDER` du User Service ; `activate` → `ACTIVE`, `suspend` → `SUSPENDED` (409 si déjà dans cet état).
+- Un seul profil par `userId`. Nom de Skill unique (409).
+- `PUT /api/providers/{id}` ne modifie que `description` et `experienceYears`.
 - Un Provider ne peut avoir la même Skill qu'une fois (409).
 - Supprimer un Provider supprime en cascade ses skills, zones et disponibilités.
 - Supprimer une Skill utilisée par un Provider → 409.

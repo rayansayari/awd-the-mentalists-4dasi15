@@ -1,7 +1,8 @@
 package com.awd.provider.mapper;
 
-import com.awd.provider.dto.ProviderRequest;
+import com.awd.provider.client.UserInfo;
 import com.awd.provider.dto.ProviderResponse;
+import com.awd.provider.dto.ProviderUpdateRequest;
 import com.awd.provider.entity.Provider;
 import org.springframework.stereotype.Component;
 
@@ -9,26 +10,20 @@ import org.springframework.stereotype.Component;
 @Component
 public class ProviderMapper {
 
-    public Provider toEntity(ProviderRequest r) {
-        Provider p = new Provider();
-        apply(p, r);
-        return p;
-    }
-
-    /** Copie les champs du DTO dans une entite existante (utilise pour PUT). */
-    public void apply(Provider p, ProviderRequest r) {
-        p.setUserId(r.userId());
-        p.setFirstName(r.firstName());
-        p.setLastName(r.lastName());
-        p.setEmail(r.email());
-        p.setPhone(r.phone());
+    /** Copie les champs modifiables du DTO dans une entite existante (utilise pour PUT). */
+    public void apply(Provider p, ProviderUpdateRequest r) {
         p.setDescription(r.description());
         p.setExperienceYears(r.experienceYears());
     }
 
-    public ProviderResponse toResponse(Provider p) {
-        return new ProviderResponse(p.getId(), p.getUserId(), p.getFirstName(), p.getLastName(),
-                p.getEmail(), p.getPhone(), p.getDescription(), p.getExperienceYears(),
+    /** @param user identite issue du User Service ; peut etre null (service indisponible). */
+    public ProviderResponse toResponse(Provider p, UserInfo user) {
+        return new ProviderResponse(p.getId(), p.getUserId(),
+                user == null ? null : user.name(),
+                user == null ? null : user.lastname(),
+                user == null ? null : user.email(),
+                user == null ? null : user.imageUrl(),
+                p.getDescription(), p.getExperienceYears(),
                 p.getStatus(), p.getCreatedAt(), p.getUpdatedAt());
     }
 }
