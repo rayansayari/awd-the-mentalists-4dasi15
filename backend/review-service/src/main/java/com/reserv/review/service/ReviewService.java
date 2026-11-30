@@ -31,9 +31,4 @@ public interface ReviewService {
     void deleteReview(Long id, Long userId, String role);
 
     ReviewResponse hideReview(Long id, String role);
-
-    /**
-     * Enregistre une réservation terminée (événement booking.completed) comme évaluable. Idempotent.
-     */
-    void registerCompletedBooking(String eventId, Long bookingId, Long clientId, Long providerId);
 }
