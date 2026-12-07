@@ -11,12 +11,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Prestataire. userId vient du User Service (pas d'entite User ici).
+ * Profil prestataire. L'identite (nom, prenom, email, image) appartient au User Service :
+ * elle n'est PAS stockee ici, seulement referencee via userId.
  * Un Provider possede plusieurs ProviderSkill, InterventionZone et Availability.
  */
 @Entity
 @Table(name = "providers",
-        uniqueConstraints = @UniqueConstraint(name = "uk_provider_email", columnNames = "email"))
+        uniqueConstraints = @UniqueConstraint(name = "uk_provider_user", columnNames = "user_id"))
 @Getter
 @Setter
 @NoArgsConstructor
@@ -29,18 +30,6 @@ public class Provider {
     /** Identifiant de l'utilisateur dans le User Service (simple Long, pas de relation JPA). */
     @Column(name = "user_id", nullable = false)
     private Long userId;
-
-    @Column(name = "first_name", nullable = false, length = 100)
-    private String firstName;
-
-    @Column(name = "last_name", nullable = false, length = 100)
-    private String lastName;
-
-    @Column(nullable = false, length = 150)
-    private String email;
-
-    @Column(length = 30)
-    private String phone;
 
     @Column(length = 1000)
     private String description;

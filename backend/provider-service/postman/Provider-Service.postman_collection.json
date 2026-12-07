@@ -7,6 +7,14 @@
     {
       "key": "baseUrl",
       "value": "http://localhost:8083"
+    },
+    {
+      "key": "userId",
+      "value": "1"
+    },
+    {
+      "key": "token",
+      "value": "COLLER_ICI_LE_JWT_DU_USER_SERVICE"
     }
   ],
   "item": [
@@ -14,28 +22,21 @@
       "name": "1 - Providers",
       "item": [
         {
-          "name": "Creer un Provider (201)",
+          "name": "Initialiser le profil depuis le User Service (200)",
           "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "method": "GET",
+            "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/providers",
+              "raw": "{{baseUrl}}/api/providers/by-user/{{userId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "providers"
+                "providers",
+                "by-user",
+                "{{userId}}"
               ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"userId\": 1,\n  \"firstName\": \"Ahmed\",\n  \"lastName\": \"Ben Ali\",\n  \"email\": \"{{providerEmail}}\",\n  \"phone\": \"+21612345678\",\n  \"description\": \"Plombier professionnel\",\n  \"experienceYears\": 5\n}"
             }
           },
           "event": [
@@ -44,91 +45,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status 201\", function(){ pm.response.to.have.status(201); });",
-                  "if (pm.response.code === 201) { pm.collectionVariables.set(\"providerId\", pm.response.json().id); }"
-                ]
-              }
-            },
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.collectionVariables.set(\"providerEmail\", \"ahmed.\" + Date.now() + \"@example.com\");"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Creer meme email (409)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/providers",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "providers"
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"userId\": 1,\n  \"firstName\": \"Ahmed\",\n  \"lastName\": \"Ben Ali\",\n  \"email\": \"{{providerEmail}}\",\n  \"phone\": \"+21612345678\",\n  \"description\": \"Plombier professionnel\",\n  \"experienceYears\": 5\n}"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status 409\", function(){ pm.response.to.have.status(409); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Creer invalide (400)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/providers",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "providers"
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"userId\": null,\n  \"firstName\": \"\",\n  \"lastName\": \"X\",\n  \"email\": \"pas-un-email\"\n}"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status 400\", function(){ pm.response.to.have.status(400); });"
+                  "pm.test(\"Status 200\", function(){ pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) { pm.collectionVariables.set(\"providerId\", pm.response.json().id); }"
                 ]
               }
             }
@@ -243,7 +161,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"userId\": 1,\n  \"firstName\": \"Ahmed\",\n  \"lastName\": \"Ben Ali\",\n  \"email\": \"{{providerEmail}}\",\n  \"phone\": \"+21612345678\",\n  \"description\": \"Plombier et chauffagiste\",\n  \"experienceYears\": 7\n}"
+              "raw": "{\n  \"description\": \"Plombier et chauffagiste\",\n  \"experienceYears\": 7\n}"
             }
           },
           "event": [
@@ -1071,5 +989,15 @@
         }
       ]
     }
-  ]
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  }
 }
