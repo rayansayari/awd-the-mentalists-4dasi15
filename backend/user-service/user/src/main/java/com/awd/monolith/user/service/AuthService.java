@@ -7,6 +7,8 @@ import com.awd.monolith.user.dto.UserResponse;
 import com.awd.monolith.user.entity.RefreshToken;
 import com.awd.monolith.user.entity.Role;
 import com.awd.monolith.user.entity.User;
+import com.awd.monolith.user.event.UserEventMessage;
+import com.awd.monolith.user.event.UserEventType;
 import com.awd.monolith.user.exception.ConflictException;
 import com.awd.monolith.user.exception.ForbiddenException;
 import com.awd.monolith.user.exception.ResourceNotFoundException;
@@ -21,6 +23,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +38,7 @@ public class AuthService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final ApplicationEventPublisher eventPublisher;
     private final long refreshExpirationMs;
     private final SecureRandom secureRandom = new SecureRandom();
 
@@ -43,12 +47,14 @@ public class AuthService {
             RefreshTokenRepository refreshTokenRepository,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
+            ApplicationEventPublisher eventPublisher,
             @Value("${jwt.refresh-expiration-ms:604800000}") long refreshExpirationMs
     ) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.eventPublisher = eventPublisher;
         this.refreshExpirationMs = refreshExpirationMs;
     }
 
@@ -73,6 +79,7 @@ public class AuthService {
                 dto.imageUrl()
         );
         User savedUser = userRepository.save(user);
+        eventPublisher.publishEvent(UserEventMessage.of(UserEventType.USER_CREATED, savedUser));
         return issueTokenPair(savedUser);
     }
 
