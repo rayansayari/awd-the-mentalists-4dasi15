@@ -1,5 +1,6 @@
 package com.awd.provider.service;
 
+import com.awd.provider.client.ServiceCatalogClient;
 import com.awd.provider.dto.ProviderSkillRequest;
 import com.awd.provider.dto.ProviderSkillResponse;
 import com.awd.provider.entity.Provider;
@@ -24,11 +25,13 @@ public class ProviderSkillService {
     private final ProviderService providerService;
     private final SkillService skillService;
     private final ProviderSkillMapper mapper;
+    private final ServiceCatalogClient serviceCatalogClient;
 
-    /** addSkill() : associe une competence a un prestataire. */
+    /** addSkill() : associe une competence a un prestataire apres validation aupres du Service Catalog. */
     public ProviderSkillResponse addSkill(Long providerId, ProviderSkillRequest request) {
         Provider provider = providerService.findOrThrow(providerId);
         Skill skill = skillService.findOrThrow(request.skillId());
+        serviceCatalogClient.verifySkillExistsInCatalog(skill.getId(), skill.getName());
         if (providerSkillRepository.existsByProviderIdAndSkillId(providerId, request.skillId())) {
             throw new ConflictException("Le prestataire " + providerId
                     + " possede deja la competence " + request.skillId());
@@ -37,7 +40,9 @@ public class ProviderSkillService {
         ps.setProvider(provider);
         ps.setSkill(skill);
         ps.setExperienceLevel(request.experienceLevel());
-        return mapper.toResponse(providerSkillRepository.save(ps));
+        ProviderSkill saved = providerSkillRepository.saveAndFlush(ps);
+        providerService.publishProviderUpdated(providerId);
+        return mapper.toResponse(saved);
     }
 
     @Transactional(readOnly = true)
@@ -53,5 +58,7 @@ public class ProviderSkillService {
                 .orElseThrow(() -> new ResourceNotFoundException("Le prestataire " + providerId
                         + " ne possede pas la competence " + skillId));
         providerSkillRepository.delete(ps);
+        providerSkillRepository.flush();
+        providerService.publishProviderUpdated(providerId);
     }
 }

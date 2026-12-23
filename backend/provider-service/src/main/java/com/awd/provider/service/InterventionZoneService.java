@@ -26,7 +26,9 @@ public class InterventionZoneService {
         InterventionZone zone = new InterventionZone();
         zone.setProvider(providerService.findOrThrow(providerId));
         mapper.apply(zone, request);
-        return mapper.toResponse(zoneRepository.save(zone));
+        InterventionZone saved = zoneRepository.saveAndFlush(zone);
+        providerService.publishProviderUpdated(providerId);
+        return mapper.toResponse(saved);
     }
 
     @Transactional(readOnly = true)
@@ -39,12 +41,16 @@ public class InterventionZoneService {
     public InterventionZoneResponse updateZone(Long providerId, Long zoneId, InterventionZoneRequest request) {
         InterventionZone zone = findForProvider(providerId, zoneId);
         mapper.apply(zone, request);
-        return mapper.toResponse(zoneRepository.save(zone));
+        InterventionZone saved = zoneRepository.saveAndFlush(zone);
+        providerService.publishProviderUpdated(providerId);
+        return mapper.toResponse(saved);
     }
 
     /** removeZone() */
     public void removeZone(Long providerId, Long zoneId) {
         zoneRepository.delete(findForProvider(providerId, zoneId));
+        zoneRepository.flush();
+        providerService.publishProviderUpdated(providerId);
     }
 
     private InterventionZone findForProvider(Long providerId, Long zoneId) {

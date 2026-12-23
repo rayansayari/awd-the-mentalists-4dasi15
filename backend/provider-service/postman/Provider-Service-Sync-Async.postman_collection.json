@@ -1,0 +1,700 @@
+{
+  "info": {
+    "name": "ServiceHub - Provider Service (Sync & Async)",
+    "_postman_id": "a7f2c910-4d3b-4c6e-9c12-provider8083",
+    "description": "Collection prete a importer dans Postman pour tester toutes les communications synchrones (API Gateway + Eureka + OpenFeign + JWT) et declencher les evenements asynchrones RabbitMQ (PROVIDER_CREATED, PROVIDER_UPDATED, PROVIDER_DELETED).\n\nVariables :\n- baseUrl : http://localhost:9090 (via API Gateway dynamique) ou http://localhost:8083 (en direct, sauf Auth qui reste sur 8081/9090).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:9090" },
+    { "key": "token", "value": "" },
+    { "key": "userId", "value": "" },
+    { "key": "providerEmail", "value": "sami.pro@servicehub.tn" },
+    { "key": "providerId", "value": "" },
+    { "key": "skillId", "value": "" },
+    { "key": "badSkillId", "value": "" },
+    { "key": "catalogSkillName", "value": "Plomberie" }
+  ],
+  "item": [
+    {
+      "name": "1. Auth (User Service)",
+      "item": [
+        {
+          "name": "1.1 Register PROVIDER (201 + save token & userId)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const uniqueEmail = 'sami.pro.' + Date.now() + '@servicehub.tn';",
+                  "pm.collectionVariables.set('providerEmail', uniqueEmail);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 201 Created', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('token', json.accessToken);",
+                  "pm.collectionVariables.set('userId', json.user.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sami\",\n  \"lastname\": \"Trabelsi\",\n  \"email\": \"{{providerEmail}}\",\n  \"password\": \"Password123!\",\n  \"role\": \"PROVIDER\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "register"]
+            }
+          }
+        },
+        {
+          "name": "1.2 Login PROVIDER (200 + save token & userId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200 OK', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('token', json.accessToken);",
+                  "pm.collectionVariables.set('userId', json.user.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{providerEmail}}\",\n  \"password\": \"Password123!\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "login"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Provider -> User Service (Sync + ProviderCreatedEvent)",
+      "item": [
+        {
+          "name": "2.1 GET by-user avant creation (404 lecture seule)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('GET ne cree pas la ressource (404)', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/providers/by-user/{{userId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "providers", "by-user", "{{userId}}"]
+            }
+          }
+        },
+        {
+          "name": "2.2 POST Creer Provider (201 + Sync User + ProviderCreatedEvent)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 201 Created', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('providerId', json.id);",
+                  "pm.test('Identite recuperee depuis User Service', () => {",
+                  "  pm.expect(json.firstName).to.eql('Sami');",
+                  "  pm.expect(json.status).to.eql('PENDING');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": {{userId}},\n  \"description\": \"Plombier qualifie\",\n  \"experienceYears\": 5\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/providers",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "providers"]
+            }
+          }
+        },
+        {
+          "name": "2.3 GET by-user apres creation (200 OK)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/providers/by-user/{{userId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "providers", "by-user", "{{userId}}"]
+            }
+          }
+        },
+        {
+          "name": "2.4 Doublon POST Provider (409 Conflict)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Doublon rejete (409)', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": {{userId}},\n  \"description\": \"Doublon\",\n  \"experienceYears\": 1\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/providers",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "providers"]
+            }
+          }
+        },
+        {
+          "name": "2.5 Sans JWT -> 401 Unauthorized",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('JWT manquant rejete (401)', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/providers/{{providerId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "providers", "{{providerId}}"]
+            }
+          }
+        },
+        {
+          "name": "2.6 Usurpation autre userId -> 403 Forbidden",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Usurpation rejetee (403)', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": 999999,\n  \"description\": \"Usurpation\",\n  \"experienceYears\": 2\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/providers",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "providers"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Provider -> Catalogue Service (Sync + ProviderUpdatedEvent)",
+      "item": [
+        {
+          "name": "3.1 Lire le catalogue distant (200 OK)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200 OK', () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json();",
+                  "if (Array.isArray(list) && list.length > 0 && list[0].name) {",
+                  "  pm.collectionVariables.set('catalogSkillName', list[0].name);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/skills/catalog",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "skills", "catalog"]
+            }
+          }
+        },
+        {
+          "name": "3.2 Creer skill locale valide (201 + save skillId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 201 ou 409 si deja existante', () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));",
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('skillId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{catalogSkillName}}\",\n  \"description\": \"Intervention rapide\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/skills",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "skills"]
+            }
+          }
+        },
+        {
+          "name": "3.3 Associer skill valide au Provider (201 + ProviderUpdatedEvent)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 201 Created', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"skillId\": {{skillId}},\n  \"experienceLevel\": \"EXPERT\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/providers/{{providerId}}/skills",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "providers", "{{providerId}}", "skills"]
+            }
+          }
+        },
+        {
+          "name": "3.4 Creer skill inconnue du Catalogue (+ save badSkillId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('badSkillId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"SkillInexistante_{{$timestamp}}\",\n  \"description\": \"Test rejet catalogue\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/skills",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "skills"]
+            }
+          }
+        },
+        {
+          "name": "3.5 Associer skill inconnue -> 400 Bad Request",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Skill absente du catalogue rejetee (400)', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"skillId\": {{badSkillId}},\n  \"experienceLevel\": \"JUNIOR\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/providers/{{providerId}}/skills",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "providers", "{{providerId}}", "skills"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Cycle de vie & Zones (Asynchrone RabbitMQ ProviderUpdatedEvent)",
+      "item": [
+        {
+          "name": "4.1 Ajouter zone Tunis (201 + ProviderUpdatedEvent)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 201 Created', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"city\": \"Tunis\",\n  \"region\": \"Tunis\",\n  \"postalCode\": \"1000\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/providers/{{providerId}}/zones",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "providers", "{{providerId}}", "zones"]
+            }
+          }
+        },
+        {
+          "name": "4.2 Mettre a jour profil (200 + ProviderUpdatedEvent)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Plombier certifie\",\n  \"experienceYears\": 8\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/providers/{{providerId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "providers", "{{providerId}}"]
+            }
+          }
+        },
+        {
+          "name": "4.3 Activer Provider (200 + ProviderUpdatedEvent)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200 OK & ACTIVE', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql('ACTIVE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/providers/{{providerId}}/activate",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "providers", "{{providerId}}", "activate"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Booking Service & Review Service -> Provider (Sync sans JWT)",
+      "item": [
+        {
+          "name": "5.1 Booking -> Exists (200 OK)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('exists = true', () => pm.expect(pm.response.json().exists).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/providers/{{providerId}}/exists",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "providers", "{{providerId}}", "exists"]
+            }
+          }
+        },
+        {
+          "name": "5.2 Booking -> Booking Info (200 OK sans email)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Pas de donnees sensibles', () => pm.expect(pm.response.json().email).to.be.undefined);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/providers/{{providerId}}/booking-info",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "providers", "{{providerId}}", "booking-info"]
+            }
+          }
+        },
+        {
+          "name": "5.3 Booking -> Eligibility (200 OK)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200 OK & eligible', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().eligible).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/providers/{{providerId}}/eligibility?skillId={{skillId}}&city=Tunis",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "providers", "{{providerId}}", "eligibility"],
+              "query": [
+                { "key": "skillId", "value": "{{skillId}}" },
+                { "key": "city", "value": "Tunis" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "5.4 Review -> Public Profile (200 OK sans email)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Pas de donnees sensibles', () => pm.expect(pm.response.json().email).to.be.undefined);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/providers/{{providerId}}/public-profile",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "providers", "{{providerId}}", "public-profile"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Suppression (Asynchrone RabbitMQ ProviderDeletedEvent)",
+      "item": [
+        {
+          "name": "6.1 DELETE Provider (204 + ProviderDeletedEvent)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/providers/{{providerId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "providers", "{{providerId}}"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -19,6 +20,7 @@ public class InterventionZoneController {
     private final InterventionZoneService service;
 
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('PROVIDER') and @providerSecurity.isOwner(#providerId, authentication))")
     public ResponseEntity<InterventionZoneResponse> add(@PathVariable Long providerId,
                                                         @Valid @RequestBody InterventionZoneRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.addZone(providerId, request));
@@ -30,12 +32,14 @@ public class InterventionZoneController {
     }
 
     @PutMapping("/{zoneId}")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('PROVIDER') and @providerSecurity.isOwner(#providerId, authentication))")
     public InterventionZoneResponse update(@PathVariable Long providerId, @PathVariable Long zoneId,
                                            @Valid @RequestBody InterventionZoneRequest request) {
         return service.updateZone(providerId, zoneId, request);
     }
 
     @DeleteMapping("/{zoneId}")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('PROVIDER') and @providerSecurity.isOwner(#providerId, authentication))")
     public ResponseEntity<Void> remove(@PathVariable Long providerId, @PathVariable Long zoneId) {
         service.removeZone(providerId, zoneId);
         return ResponseEntity.noContent().build();

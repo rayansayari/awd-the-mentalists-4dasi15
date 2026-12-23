@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -19,6 +20,7 @@ public class ProviderSkillController {
     private final ProviderSkillService service;
 
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('PROVIDER') and @providerSecurity.isOwner(#providerId, authentication))")
     public ResponseEntity<ProviderSkillResponse> add(@PathVariable Long providerId,
                                                      @Valid @RequestBody ProviderSkillRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.addSkill(providerId, request));
@@ -30,6 +32,7 @@ public class ProviderSkillController {
     }
 
     @DeleteMapping("/{skillId}")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('PROVIDER') and @providerSecurity.isOwner(#providerId, authentication))")
     public ResponseEntity<Void> remove(@PathVariable Long providerId, @PathVariable Long skillId) {
         service.removeSkill(providerId, skillId);
         return ResponseEntity.noContent().build();
