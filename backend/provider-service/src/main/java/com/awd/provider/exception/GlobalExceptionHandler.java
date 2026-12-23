@@ -1,15 +1,20 @@
 package com.awd.provider.exception;
 
 import com.awd.provider.dto.ErrorResponse;
+import feign.FeignException;
+import feign.codec.DecodeException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -36,9 +41,29 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.FORBIDDEN, ex.getMessage(), req, null);
     }
 
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ErrorResponse> accessDenied(AccessDeniedException ex, HttpServletRequest req) {
+        return build(HttpStatus.FORBIDDEN, "Acces refuse", req, null);
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ErrorResponse> unauthorized(AuthenticationException ex, HttpServletRequest req) {
+        return build(HttpStatus.UNAUTHORIZED, "Authentification requise", req, null);
+    }
+
     @ExceptionHandler(ServiceUnavailableException.class)
     public ResponseEntity<ErrorResponse> unavailable(ServiceUnavailableException ex, HttpServletRequest req) {
         return build(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), req, null);
+    }
+
+    @ExceptionHandler(DecodeException.class)
+    public ResponseEntity<ErrorResponse> decodeError(DecodeException ex, HttpServletRequest req) {
+        return build(HttpStatus.BAD_GATEWAY, "Reponse JSON invalide recue d'un service distant", req, null);
+    }
+
+    @ExceptionHandler({FeignException.class, ResourceAccessException.class})
+    public ResponseEntity<ErrorResponse> remoteServiceError(Exception ex, HttpServletRequest req) {
+        return build(HttpStatus.SERVICE_UNAVAILABLE, "Service distant indisponible ou delai d'attente depasse", req, null);
     }
 
     @ExceptionHandler(BadRequestException.class)

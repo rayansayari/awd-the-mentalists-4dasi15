@@ -1,5 +1,8 @@
 package com.awd.provider.service;
 
+import com.awd.provider.client.CatalogCategoryDto;
+import com.awd.provider.client.CatalogServiceDto;
+import com.awd.provider.client.ServiceCatalogClient;
 import com.awd.provider.dto.SkillRequest;
 import com.awd.provider.dto.SkillResponse;
 import com.awd.provider.entity.Skill;
@@ -22,6 +25,7 @@ public class SkillService {
     private final SkillRepository skillRepository;
     private final ProviderSkillRepository providerSkillRepository;
     private final SkillMapper mapper;
+    private final ServiceCatalogClient serviceCatalogClient;
 
     /** createSkill() */
     public SkillResponse createSkill(SkillRequest request) {
@@ -34,6 +38,16 @@ public class SkillService {
     @Transactional(readOnly = true)
     public List<SkillResponse> getAll() {
         return skillRepository.findAll().stream().map(mapper::toResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<CatalogServiceDto> getCatalogCompetencies() {
+        return serviceCatalogClient.getAvailableServices();
+    }
+
+    @Transactional(readOnly = true)
+    public List<CatalogCategoryDto> getCatalogCategories() {
+        return serviceCatalogClient.getCategories();
     }
 
     @Transactional(readOnly = true)
