@@ -12,8 +12,10 @@ import com.reserv.booking.exception.BookingConflictException;
 import com.reserv.booking.exception.InvalidBookingException;
 import com.reserv.booking.exception.ResourceNotFoundException;
 import com.reserv.booking.repository.BookingRepository;
+import com.reserv.booking.service.BookingExternalValidator;
 import com.reserv.booking.service.BookingService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +32,7 @@ import java.util.Set;
 /**
  * Implémentation de la logique métier du Booking Service.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -39,6 +42,7 @@ public class BookingServiceImpl implements BookingService {
 
     private final BookingRepository bookingRepository;
     private final BookingEventPublisher eventPublisher;
+    private final BookingExternalValidator externalValidator;
 
     private static Map<BookingStatus, Set<BookingStatus>> createAllowedTransitions() {
         Map<BookingStatus, Set<BookingStatus>> transitions = new EnumMap<>(BookingStatus.class);
@@ -52,12 +56,10 @@ public class BookingServiceImpl implements BookingService {
     @Override
     @Transactional
     public BookingResponse createBooking(BookingCreateRequest request) {
-        validateBookingScheduleAndPrice(
-                request.getBookingDate(),
-                request.getStartTime(),
-                request.getEndTime(),
-                request.getTotalPrice()
-        );
+        validateSchedule(request.getBookingDate(), request.getStartTime(), request.getEndTime());
+        BigDecimal resolvedPrice = externalValidator.validateAndResolvePriceForCreate(request);
+        validatePrice(resolvedPrice);
+
         ensureNoSlotOverlap(
                 request.getProviderId(),
                 request.getBookingDate(),
@@ -73,7 +75,7 @@ public class BookingServiceImpl implements BookingService {
                 .bookingDate(request.getBookingDate())
                 .startTime(request.getStartTime())
                 .endTime(request.getEndTime())
-                .totalPrice(request.getTotalPrice())
+                .totalPrice(resolvedPrice)
                 .status(BookingStatus.PENDING)
                 .createdAt(LocalDateTime.now())
                 .build();
@@ -110,13 +112,7 @@ public class BookingServiceImpl implements BookingService {
     public BookingResponse updateBooking(Long id, BookingUpdateRequest request) {
         Booking booking = findBookingOrThrow(id);
         ensureBookingIsModifiable(booking);
-
-        validateBookingScheduleAndPrice(
-                request.getBookingDate(),
-                request.getStartTime(),
-                request.getEndTime(),
-                request.getTotalPrice()
-        );
+        validateSchedule(request.getBookingDate(), request.getStartTime(), request.getEndTime());
 
         BookingStatus previousStatus = booking.getStatus();
         BookingStatus requestedStatus = request.getStatus() != null ? request.getStatus() : previousStatus;
@@ -125,6 +121,9 @@ public class BookingServiceImpl implements BookingService {
         if (statusChanged) {
             validateStatusTransition(previousStatus, requestedStatus);
         }
+
+        BigDecimal resolvedPrice = externalValidator.validateAndResolvePriceForUpdate(booking, request);
+        validatePrice(resolvedPrice);
 
         if (requestedStatus != BookingStatus.CANCELLED) {
             ensureNoSlotOverlap(
@@ -142,7 +141,7 @@ public class BookingServiceImpl implements BookingService {
         booking.setBookingDate(request.getBookingDate());
         booking.setStartTime(request.getStartTime());
         booking.setEndTime(request.getEndTime());
-        booking.setTotalPrice(request.getTotalPrice());
+        booking.setTotalPrice(resolvedPrice);
 
         if (statusChanged) {
             booking.setStatus(requestedStatus);
@@ -178,6 +177,65 @@ public class BookingServiceImpl implements BookingService {
     }
 
     @Override
+    @Transactional
+    public BookingResponse completeBooking(Long id) {
+        Booking booking = findBookingOrThrow(id);
+        BookingStatus currentStatus = booking.getStatus();
+        validateStatusTransition(currentStatus, BookingStatus.COMPLETED);
+
+        booking.setStatus(BookingStatus.COMPLETED);
+        recordStatusChange(booking, currentStatus, BookingStatus.COMPLETED);
+
+        Booking saved = bookingRepository.save(booking);
+        eventPublisher.publishBookingCompleted(saved);
+        return toResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public void confirmBookingFromPayment(Long bookingId) {
+        Booking booking = findBookingOrThrow(bookingId);
+        BookingStatus currentStatus = booking.getStatus();
+
+        if (currentStatus == BookingStatus.CONFIRMED) {
+            log.info("Réservation {} déjà confirmée (idempotence)", bookingId);
+            return;
+        }
+        if (currentStatus != BookingStatus.PENDING) {
+            log.warn("Impossible de confirmer la réservation {} depuis le statut {}", bookingId, currentStatus);
+            return;
+        }
+
+        booking.setStatus(BookingStatus.CONFIRMED);
+        recordStatusChange(booking, currentStatus, BookingStatus.CONFIRMED);
+
+        Booking saved = bookingRepository.save(booking);
+        eventPublisher.publishBookingConfirmed(saved);
+    }
+
+    @Override
+    @Transactional
+    public void cancelBookingFromPayment(Long bookingId, String reason) {
+        Booking booking = findBookingOrThrow(bookingId);
+        BookingStatus currentStatus = booking.getStatus();
+
+        if (currentStatus == BookingStatus.CANCELLED) {
+            log.info("Réservation {} déjà annulée (idempotence)", bookingId);
+            return;
+        }
+        if (currentStatus == BookingStatus.COMPLETED) {
+            log.warn("Impossible d'annuler après échec de paiement la réservation {} déjà terminée", bookingId);
+            return;
+        }
+
+        booking.setStatus(BookingStatus.CANCELLED);
+        recordStatusChange(booking, currentStatus, BookingStatus.CANCELLED);
+
+        Booking saved = bookingRepository.save(booking);
+        eventPublisher.publishBookingCancelled(saved, reason);
+    }
+
+    @Override
     public List<BookingResponse> getProviderPlanning(Long providerId, LocalDate date) {
         List<Booking> bookings = (date != null)
                 ? bookingRepository.findByProviderIdAndBookingDateAndStatusNotOrderByStartTimeAsc(
@@ -202,18 +260,16 @@ public class BookingServiceImpl implements BookingService {
                 .orElseThrow(() -> new ResourceNotFoundException("Réservation introuvable avec l'id : " + id));
     }
 
-    private void validateBookingScheduleAndPrice(
-            LocalDate bookingDate,
-            LocalTime startTime,
-            LocalTime endTime,
-            BigDecimal totalPrice
-    ) {
+    private void validateSchedule(LocalDate bookingDate, LocalTime startTime, LocalTime endTime) {
         if (bookingDate == null || bookingDate.isBefore(LocalDate.now())) {
             throw new InvalidBookingException("La date de réservation ne doit pas être dans le passé");
         }
         if (startTime == null || endTime == null || !endTime.isAfter(startTime)) {
             throw new InvalidBookingException("L'heure de fin doit être postérieure à l'heure de début");
         }
+    }
+
+    private void validatePrice(BigDecimal totalPrice) {
         if (totalPrice == null || totalPrice.compareTo(BigDecimal.ZERO) < 0) {
             throw new InvalidBookingException("Le prix total doit être positif ou nul");
         }

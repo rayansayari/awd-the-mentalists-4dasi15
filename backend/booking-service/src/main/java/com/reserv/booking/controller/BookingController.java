@@ -73,6 +73,11 @@ public class BookingController {
         return ResponseEntity.ok(bookingService.cancelBooking(id, reason));
     }
 
+    @PatchMapping("/{id}/complete")
+    public ResponseEntity<BookingResponse> completeBooking(@PathVariable Long id) {
+        return ResponseEntity.ok(bookingService.completeBooking(id));
+    }
+
     @GetMapping("/provider/{providerId}/planning")
     public ResponseEntity<List<BookingResponse>> getProviderPlanning(
             @PathVariable Long providerId,

@@ -16,6 +16,7 @@ import java.time.LocalTime;
 
 /**
  * DTO utilisé lors de la création d'une réservation.
+ * {@code totalPrice} est optionnel si la validation synchrone via le Service Catalogue est active.
  */
 @Getter
 @Setter
@@ -46,7 +47,6 @@ public class BookingCreateRequest {
     @NotNull(message = "L'heure de fin est obligatoire")
     private LocalTime endTime;
 
-    @NotNull(message = "Le prix total est obligatoire")
     @DecimalMin(value = "0.0", inclusive = true, message = "Le prix total doit être positif ou nul")
     private BigDecimal totalPrice;
 }
