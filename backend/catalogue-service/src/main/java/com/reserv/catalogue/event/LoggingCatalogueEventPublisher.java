@@ -2,6 +2,7 @@ package com.reserv.catalogue.event;
 
 import com.reserv.catalogue.entity.Service;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
@@ -9,11 +10,12 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Implementation par defaut journalisant les evenements du catalogue
- * (en attente du branchement effectif du broker RabbitMQ sur l'exchange {@code awd.events}).
+ * Implementation de secours journalisant les evenements du catalogue
+ * lorsque RabbitMQ est desactive ({@code app.rabbitmq.enabled=false}, ex. tests unitaires/H2).
  */
 @Slf4j
 @Component
+@ConditionalOnProperty(name = "app.rabbitmq.enabled", havingValue = "false")
 public class LoggingCatalogueEventPublisher implements CatalogueEventPublisher {
 
     @Override
