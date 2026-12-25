@@ -7,6 +7,8 @@ import com.reserv.review.dto.ReviewResponse;
 import com.reserv.review.entity.ProviderRatingSummary;
 import com.reserv.review.entity.Review;
 import com.reserv.review.entity.ReviewStatus;
+import com.reserv.review.entity.ReviewableBooking;
+import com.reserv.review.event.RatingUpdatedEvent;
 import com.reserv.review.exception.ForbiddenException;
 import com.reserv.review.exception.InvalidReviewException;
 import com.reserv.review.exception.ReviewConflictException;
@@ -14,6 +16,7 @@ import com.reserv.review.exception.ServiceUnavailableException;
 import com.reserv.review.exception.UnauthorizedException;
 import com.reserv.review.repository.ProviderRatingSummaryRepository;
 import com.reserv.review.repository.ReviewRepository;
+import com.reserv.review.repository.ReviewableBookingRepository;
 import com.reserv.review.service.impl.ReviewServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -22,6 +25,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -29,9 +33,11 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -48,7 +54,13 @@ class ReviewServiceTest {
     private ProviderRatingSummaryRepository summaryRepository;
 
     @Mock
+    private ReviewableBookingRepository reviewableBookingRepository;
+
+    @Mock
     private BookingClient bookingClient;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private ReviewServiceImpl reviewService;
@@ -86,7 +98,7 @@ class ReviewServiceTest {
         });
         when(reviewRepository.countByProviderIdAndStatus(PROVIDER_ID, ReviewStatus.PUBLISHED)).thenReturn(1L);
         when(reviewRepository.averageRatingByProviderIdAndStatus(PROVIDER_ID, ReviewStatus.PUBLISHED)).thenReturn(5.0);
-        when(summaryRepository.findById(PROVIDER_ID)).thenReturn(Optional.empty());
+        when(summaryRepository.findByIdForUpdate(PROVIDER_ID)).thenReturn(Optional.empty());
         when(summaryRepository.save(any(ProviderRatingSummary.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         ReviewResponse response = reviewService.createReview(CLIENT_ID, request);
@@ -95,6 +107,7 @@ class ReviewServiceTest {
         assertEquals(CLIENT_ID, response.getClientId());
         assertEquals(ReviewStatus.PUBLISHED, response.getStatus());
         verify(summaryRepository).save(any(ProviderRatingSummary.class));
+        verify(eventPublisher).publishEvent(any(RatingUpdatedEvent.class));
     }
 
     @Test
@@ -186,7 +199,7 @@ class ReviewServiceTest {
         when(reviewRepository.averageRatingByProviderIdAndStatus(PROVIDER_ID, ReviewStatus.PUBLISHED)).thenReturn(null);
         ProviderRatingSummary existing = ProviderRatingSummary.builder()
                 .providerId(PROVIDER_ID).averageRating(new BigDecimal("5.00")).ratingCount(1).build();
-        when(summaryRepository.findById(PROVIDER_ID)).thenReturn(Optional.of(existing));
+        when(summaryRepository.findByIdForUpdate(PROVIDER_ID)).thenReturn(Optional.of(existing));
         when(summaryRepository.save(any(ProviderRatingSummary.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         reviewService.deleteReview(11L, CLIENT_ID, "CLIENT");
@@ -194,5 +207,16 @@ class ReviewServiceTest {
         assertEquals(ReviewStatus.DELETED, review.getStatus());
         assertEquals(0, existing.getRatingCount());
         assertEquals(0, existing.getAverageRating().compareTo(BigDecimal.ZERO));
+    }
+
+    @Test
+    @DisplayName("Une réservation connue par booking.completed n'appelle pas le Booking Service")
+    void checkEligibility_usesReceivedEvent() {
+        when(reviewableBookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(ReviewableBooking.builder()
+                .bookingId(BOOKING_ID).clientId(CLIENT_ID).providerId(PROVIDER_ID)
+                .completedAt(LocalDateTime.now()).reviewed(false).build()));
+
+        assertTrue(reviewService.checkEligibility(BOOKING_ID, CLIENT_ID).isEligible());
+        verifyNoInteractions(bookingClient);
     }
 }
