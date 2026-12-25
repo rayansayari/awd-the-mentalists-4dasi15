@@ -1,6 +1,7 @@
 package com.reserv.payment.exception;
 
 import com.reserv.payment.dto.ErrorResponse;
+import feign.codec.DecodeException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -16,8 +17,8 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    @ExceptionHandler(ResourceNotFoundException.class)
-    public ResponseEntity<ErrorResponse> handleNotFound(ResourceNotFoundException ex) {
+    @ExceptionHandler({ResourceNotFoundException.class, RemoteResourceNotFoundException.class})
+    public ResponseEntity<ErrorResponse> handleNotFound(RuntimeException ex) {
         return build(HttpStatus.NOT_FOUND, ex.getMessage());
     }
 
@@ -34,6 +35,17 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(PaymentDeclinedException.class)
     public ResponseEntity<ErrorResponse> handleDeclined(PaymentDeclinedException ex) {
         return build(HttpStatus.PAYMENT_REQUIRED, ex.getMessage());
+    }
+
+    @ExceptionHandler(DecodeException.class)
+    public ResponseEntity<ErrorResponse> handleDecode(DecodeException ex) {
+        return build(HttpStatus.BAD_GATEWAY,
+                "Réponse illisible du service distant booking-service");
+    }
+
+    @ExceptionHandler(RemoteServiceUnavailableException.class)
+    public ResponseEntity<ErrorResponse> handleUnavailable(RemoteServiceUnavailableException ex) {
+        return build(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
