@@ -1,8 +1,18 @@
-FROM gradle:9.8.2-jdk17 AS build
-WORKDIR /app
-COPY . .
-RUN gradle --no-daemon clean bootJar -x test && cp "$(find build/libs -type f -name '*.jar' ! -name '*-plain.jar' | head -n 1)" /app/app.jar
+FROM eclipse-temurin:17-jdk AS build
+WORKDIR /build
+
+COPY gradlew settings.gradle build.gradle ./
+COPY gradle ./gradle
+RUN chmod +x gradlew && ./gradlew dependencies --no-daemon
+
+COPY src ./src
+RUN ./gradlew bootJar -x test --no-daemon
+
 FROM eclipse-temurin:17-jre
-COPY --from=build /app/app.jar /app.jar
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+
+COPY --from=build /build/build/libs/*-SNAPSHOT.jar app.jar
 EXPOSE 8761
-ENTRYPOINT ["java","-jar","/app.jar"]
+ENTRYPOINT ["java", "-jar", "app.jar"]

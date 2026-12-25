@@ -7,56 +7,47 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 
-import java.util.Map;
-
 /**
  * Consomme booking.completed (exchange awd.events) : une prestation réalisée autorise l'avis du client.
+ * Aucun avis n'est créé ici, le client doit le publier explicitement via l'API REST.
+ * Toute exception déclenche les nouvelles tentatives, puis l'envoi du message dans la file d'erreur.
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class BookingEventListener {
 
-    private static final String BOOKING_COMPLETED = "BookingCompleted";
+    private static final String COMPLETED_STATUS = "COMPLETED";
 
     private final ReviewService reviewService;
 
     @RabbitListener(queues = RabbitConfig.BOOKING_COMPLETED_QUEUE)
-    public void onBookingCompleted(ReviewEvent event) {
-        if (event == null || event.getData() == null) {
-            log.warn("Événement booking.completed ignoré : message vide");
-            return;
-        }
-        if (event.getEventType() != null && !BOOKING_COMPLETED.equals(event.getEventType())) {
-            log.warn("Événement ignoré : type inattendu {}", event.getEventType());
-            return;
-        }
+    public void onBookingCompleted(BookingCompletedEvent event) {
+        validate(event);
 
-        Map<String, Object> data = event.getData();
-        Long bookingId = toLong(data.get("bookingId"));
-        Long clientId = toLong(data.get("clientId"));
-        Long providerId = toLong(data.get("providerId"));
+        BookingCompletedEvent.Data data = event.getData();
+        log.info("Événement reçu [routingKey={}, eventId={}, bookingId={}]",
+                RabbitConfig.BOOKING_COMPLETED_KEY, event.getEventId(), data.getBookingId());
 
-        if (bookingId == null || clientId == null || providerId == null) {
-            log.warn("Événement booking.completed ignoré : champs manquants (eventId={}, data={})",
-                    event.getEventId(), data);
-            return;
-        }
-
-        reviewService.registerCompletedBooking(event.getEventId(), bookingId, clientId, providerId);
+        reviewService.registerCompletedBooking(data.getBookingId(), data.getClientId(), data.getProviderId());
     }
 
-    private Long toLong(Object value) {
-        if (value instanceof Number number) {
-            return number.longValue();
+    private void validate(BookingCompletedEvent event) {
+        BookingCompletedEvent.Data data = event.getData();
+        if (data == null || data.getBookingId() == null || data.getClientId() == null || data.getProviderId() == null) {
+            throw invalid(event, "bookingId, clientId et providerId sont obligatoires");
         }
-        if (value instanceof String text && !text.isBlank()) {
-            try {
-                return Long.parseLong(text.trim());
-            } catch (NumberFormatException ex) {
-                return null;
-            }
+        if (event.getEventType() != null && !BookingCompletedEvent.EVENT_TYPE.equals(event.getEventType())) {
+            throw invalid(event, "type inattendu " + event.getEventType());
         }
-        return null;
+        if (data.getStatus() != null && !COMPLETED_STATUS.equalsIgnoreCase(data.getStatus())) {
+            throw invalid(event, "statut inattendu " + data.getStatus());
+        }
+    }
+
+    private IllegalArgumentException invalid(BookingCompletedEvent event, String reason) {
+        log.error("Événement {} invalide (eventId={}) : {}",
+                RabbitConfig.BOOKING_COMPLETED_KEY, event.getEventId(), reason);
+        return new IllegalArgumentException("Événement booking.completed invalide : " + reason);
     }
 }

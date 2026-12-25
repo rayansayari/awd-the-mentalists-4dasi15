@@ -5,12 +5,13 @@ import com.awd.monolith.user.dto.UpdateUserRequest;
 import com.awd.monolith.user.dto.UserResponse;
 import com.awd.monolith.user.entity.Role;
 import com.awd.monolith.user.entity.User;
+import com.awd.monolith.user.event.UserEventMessage;
+import com.awd.monolith.user.event.UserEventType;
 import com.awd.monolith.user.exception.ConflictException;
 import com.awd.monolith.user.exception.ResourceNotFoundException;
 import com.awd.monolith.user.exception.UnauthorizedException;
 import com.awd.monolith.user.repository.RefreshTokenRepository;
 import com.awd.monolith.user.repository.UserRepository;
-import java.time.Instant;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -78,7 +79,7 @@ public class UserService {
         }
 
         User saved = userRepository.save(user);
-        publishEvent("USER_UPDATED", saved);
+        publishEvent(UserEventType.USER_UPDATED, saved);
         return UserResponse.from(saved);
     }
 
@@ -91,7 +92,7 @@ public class UserService {
         user.setPasswordHash(passwordEncoder.encode(dto.newPassword()));
         User saved = userRepository.save(user);
         refreshTokenRepository.revokeAllByUser(saved);
-        publishEvent("USER_PASSWORD_UPDATED", saved);
+        log.info("Password updated for userId={}", saved.getId());
     }
 
     @Transactional
@@ -99,7 +100,7 @@ public class UserService {
         User user = getUserOrThrow(id);
         user.setRole(role);
         User saved = userRepository.save(user);
-        publishEvent("USER_ROLE_CHANGED", saved);
+        publishEvent(UserEventType.USER_UPDATED, saved);
         return UserResponse.from(saved);
     }
 
@@ -108,7 +109,7 @@ public class UserService {
         User user = getUserOrThrow(id);
         refreshTokenRepository.deleteAllByUser(user);
         userRepository.delete(user);
-        publishEvent("USER_DELETED", user);
+        publishEvent(UserEventType.USER_DELETED, user);
     }
 
     private User getUserOrThrow(Long id) {
@@ -116,21 +117,10 @@ public class UserService {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
     }
 
-    /**
-     * Hook for publishing domain events (e.g. to a message broker) on user/role/delete actions.
-     */
-    private void publishEvent(String eventType, User user) {
-        UserDomainEvent event = new UserDomainEvent(eventType, user.getId(), user.getEmail(), user.getRole(), Instant.now());
-        log.info("Domain event published: type={}, userId={}, role={}", event.eventType(), event.userId(), event.role());
+    private void publishEvent(UserEventType eventType, User user) {
+        UserEventMessage event = UserEventMessage.of(eventType, user);
+        log.info("Domain event queued for RabbitMQ: eventId={}, type={}, userId={}, role={}",
+                event.eventId(), event.eventType(), event.userId(), event.role());
         eventPublisher.publishEvent(event);
-    }
-
-    public record UserDomainEvent(
-            String eventType,
-            Long userId,
-            String email,
-            Role role,
-            Instant occurredAt
-    ) {
     }
 }

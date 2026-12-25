@@ -22,7 +22,7 @@ RE’SERV met en relation des **clients** et des **prestataires professionnels**
 
 | Composant | Port |
 |---|---|
-| API Gateway | 8080 |
+| API Gateway | 9090 |
 | User Service | 8081 |
 | Service Catalogue | 8082 |
 | Provider Service | 8083 |
