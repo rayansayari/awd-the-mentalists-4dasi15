@@ -1,5 +1,6 @@
 package com.reserv.payment.service.impl;
 
+import com.reserv.payment.dto.BookingDto;
 import com.reserv.payment.dto.InvoiceResponse;
 import com.reserv.payment.dto.PaymentRequest;
 import com.reserv.payment.dto.PaymentResponse;
@@ -10,15 +11,22 @@ import com.reserv.payment.entity.Invoice;
 import com.reserv.payment.entity.Payment;
 import com.reserv.payment.entity.PaymentStatus;
 import com.reserv.payment.entity.Refund;
+import com.reserv.payment.event.PaymentEventPublisher;
 import com.reserv.payment.exception.ConflictException;
 import com.reserv.payment.exception.InvalidPaymentException;
 import com.reserv.payment.exception.PaymentDeclinedException;
+import com.reserv.payment.exception.RemoteResourceNotFoundException;
+import com.reserv.payment.exception.RemoteServiceUnavailableException;
 import com.reserv.payment.exception.ResourceNotFoundException;
+import com.reserv.payment.feignClient.BookingClient;
 import com.reserv.payment.repository.InvoiceRepository;
 import com.reserv.payment.repository.PaymentRepository;
 import com.reserv.payment.repository.RefundRepository;
 import com.reserv.payment.service.PaymentService;
+import feign.FeignException;
+import feign.codec.DecodeException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +35,7 @@ import java.time.Year;
 import java.util.List;
 import java.util.Optional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional
@@ -38,6 +47,8 @@ public class PaymentServiceImpl implements PaymentService {
     private final PaymentRepository paymentRepository;
     private final RefundRepository refundRepository;
     private final InvoiceRepository invoiceRepository;
+    private final BookingClient bookingClient;
+    private final PaymentEventPublisher eventPublisher;
 
     // noRollbackFor : on garde le statut FAILED en base même si on renvoie une erreur 402
     @Override
@@ -54,7 +65,10 @@ public class PaymentServiceImpl implements PaymentService {
             return PaymentResponse.from(existing);
         }
 
-        // 2. Un paiement existe-t-il déjà pour cette réservation ?
+        // 2. Vérification synchrone via OpenFeign + Resilience4j (booking-service)
+        validateBooking(request.bookingId());
+
+        // 3. Un paiement existe-t-il déjà pour cette réservation ?
         Payment payment = paymentRepository.findByBookingId(request.bookingId()).orElse(null);
         if (payment != null) {
             if (payment.getStatus() != PaymentStatus.FAILED) {
@@ -83,7 +97,7 @@ public class PaymentServiceImpl implements PaymentService {
         }
         payment = paymentRepository.save(payment);
 
-        // 3. Traitement (simulé)
+        // 4. Traitement (simulé) + publication asynchrone dans RabbitMQ
         return process(payment);
     }
 
@@ -162,9 +176,25 @@ public class PaymentServiceImpl implements PaymentService {
         // Tout est remboursé => le paiement passe à REFUNDED
         if (amount.compareTo(remaining) == 0) {
             payment.setStatus(PaymentStatus.REFUNDED);
-            paymentRepository.save(payment);
+            payment = paymentRepository.save(payment);
         }
+        eventPublisher.publishPaymentRefunded(payment, refund);
         return RefundResponse.from(refund);
+    }
+
+    @Override
+    public void refundByBookingId(Long bookingId, String reason) {
+        Optional<Payment> opt = paymentRepository.findByBookingId(bookingId);
+        if (opt.isEmpty()) {
+            log.info("BookingCancelled ignoré : aucun paiement trouvé pour bookingId={}", bookingId);
+            return;
+        }
+        Payment payment = opt.get();
+        if (payment.getStatus() != PaymentStatus.SUCCEEDED) {
+            log.info("BookingCancelled ignoré : paiement {} en statut {}", payment.getId(), payment.getStatus());
+            return;
+        }
+        refundPayment(payment.getId(), new RefundRequest(null, reason));
     }
 
     @Override
@@ -191,6 +221,31 @@ public class PaymentServiceImpl implements PaymentService {
 
     // ---------- méthodes privées ----------
 
+    private void validateBooking(Long bookingId) {
+        BookingDto booking;
+        try {
+            booking = bookingClient.findById(bookingId);
+        } catch (RuntimeException ex) {
+            for (Throwable t = ex; t != null; t = t.getCause()) {
+                if (t instanceof RemoteResourceNotFoundException || t instanceof FeignException.NotFound) {
+                    throw new ResourceNotFoundException("Réservation introuvable : " + bookingId);
+                }
+                if (t instanceof DecodeException de) {
+                    throw de;
+                }
+            }
+            throw new RemoteServiceUnavailableException("Service booking-service indisponible", ex);
+        }
+
+        // Mode dégradé (fallback Resilience4j déclenché)
+        if (booking == null || booking.status() == null) {
+            throw new RemoteServiceUnavailableException("Service booking-service indisponible");
+        }
+        if ("CANCELLED".equalsIgnoreCase(booking.status())) {
+            throw new ConflictException("Impossible de payer une réservation annulée : " + bookingId);
+        }
+    }
+
     private Payment findOrThrow(Long id) {
         return paymentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Paiement introuvable : " + id));
@@ -206,12 +261,15 @@ public class PaymentServiceImpl implements PaymentService {
     /** Simulation d'un paiement : refusé si le montant dépasse le plafond. */
     private PaymentResponse process(Payment payment) {
         if (payment.getAmount().compareTo(MAX_AMOUNT) > 0) {
+            String reason = "Paiement refusé : le montant dépasse le plafond autorisé (" + MAX_AMOUNT + ")";
             payment.setStatus(PaymentStatus.FAILED);
-            paymentRepository.save(payment);
-            throw new PaymentDeclinedException(
-                    "Paiement refusé : le montant dépasse le plafond autorisé (" + MAX_AMOUNT + ")");
+            payment = paymentRepository.save(payment);
+            eventPublisher.publishPaymentFailed(payment, reason);
+            throw new PaymentDeclinedException(reason);
         }
         payment.setStatus(PaymentStatus.SUCCEEDED);
-        return PaymentResponse.from(paymentRepository.save(payment));
+        payment = paymentRepository.save(payment);
+        eventPublisher.publishPaymentSucceeded(payment);
+        return PaymentResponse.from(payment);
     }
 }
