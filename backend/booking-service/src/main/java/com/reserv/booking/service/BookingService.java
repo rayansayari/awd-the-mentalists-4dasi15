@@ -26,6 +26,12 @@ public interface BookingService {
 
     BookingResponse cancelBooking(Long id, String reason);
 
+    BookingResponse completeBooking(Long id);
+
+    void confirmBookingFromPayment(Long bookingId);
+
+    void cancelBookingFromPayment(Long bookingId, String reason);
+
     List<BookingResponse> getProviderPlanning(Long providerId, LocalDate date);
 
     List<BookingResponse> getClientPlanning(Long clientId, LocalDate date);

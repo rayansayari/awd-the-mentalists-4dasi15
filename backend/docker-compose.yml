@@ -252,6 +252,46 @@ services:
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
     ports:
       - "8085:8085"
+  # ==========================================
+  # BOOKING SERVICE
+  # ==========================================
+  booking-service:
+    build:
+      context: ./booking-service
+      dockerfile: Dockerfile
+    container_name: booking-service
+    restart: unless-stopped
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    env_file:
+      - ./.env
+    environment:
+      SERVER_PORT: 8084
+
+      DB_URL: jdbc:mariadb://mysql:3306/booking_db?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true
+      DB_USERNAME: root
+      DB_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
+
+      EUREKA_URI: http://eureka-server:8761/eureka/
+      EUREKA_PREFER_IP: "true"
+
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+
+      BOOKING_SYNC_VALIDATION_ENABLED: "true"
+      USER_SERVICE_URL: http://user-service:8081
+      PROVIDER_SERVICE_URL: http://provider-service:8083
+      CATALOGUE_SERVICE_URL: http://host.docker.internal:8082
+    ports:
+      - "8084:8084"
+
 volumes:
   mysql_data:
   rabbitmq_data:

@@ -38,6 +38,9 @@ class BookingServiceTest {
     @Mock
     private BookingEventPublisher eventPublisher;
 
+    @Mock
+    private BookingExternalValidator externalValidator;
+
     @InjectMocks
     private BookingServiceImpl bookingService;
 
@@ -71,6 +74,7 @@ class BookingServiceTest {
                 .totalPrice(new BigDecimal("50.000"))
                 .build();
 
+        when(externalValidator.validateAndResolvePriceForCreate(request)).thenReturn(new BigDecimal("50.000"));
         when(bookingRepository.existsOverlappingBooking(any(), any(), any(), any(), any())).thenReturn(false);
         when(bookingRepository.save(any(Booking.class))).thenAnswer(invocation -> {
             Booking b = invocation.getArgument(0);
@@ -82,6 +86,8 @@ class BookingServiceTest {
 
         assertNotNull(response);
         assertEquals(BookingStatus.PENDING, response.getStatus());
+        assertEquals(new BigDecimal("50.000"), response.getTotalPrice());
+        verify(externalValidator).validateAndResolvePriceForCreate(request);
         verify(eventPublisher).publishBookingCreated(any(Booking.class));
     }
 
@@ -120,5 +126,43 @@ class BookingServiceTest {
         when(bookingRepository.findById(1L)).thenReturn(Optional.of(sampleBooking));
 
         assertThrows(BookingConflictException.class, () -> bookingService.cancelBooking(1L, "Raison"));
+    }
+
+    @Test
+    @DisplayName("Confirmation suite à PaymentSucceeded et publication de BookingConfirmed")
+    void testConfirmBookingFromPayment() {
+        when(bookingRepository.findById(1L)).thenReturn(Optional.of(sampleBooking));
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        bookingService.confirmBookingFromPayment(1L);
+
+        assertEquals(BookingStatus.CONFIRMED, sampleBooking.getStatus());
+        assertEquals(1, sampleBooking.getHistory().size());
+        verify(eventPublisher).publishBookingConfirmed(sampleBooking);
+    }
+
+    @Test
+    @DisplayName("Annulation suite à PaymentFailed et publication de BookingCancelled")
+    void testCancelBookingFromPayment() {
+        when(bookingRepository.findById(1L)).thenReturn(Optional.of(sampleBooking));
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        bookingService.cancelBookingFromPayment(1L, "Carte refusée");
+
+        assertEquals(BookingStatus.CANCELLED, sampleBooking.getStatus());
+        verify(eventPublisher).publishBookingCancelled(sampleBooking, "Carte refusée");
+    }
+
+    @Test
+    @DisplayName("Clôture d'une réservation confirmée et publication de BookingCompleted")
+    void testCompleteBookingSuccess() {
+        sampleBooking.setStatus(BookingStatus.CONFIRMED);
+        when(bookingRepository.findById(1L)).thenReturn(Optional.of(sampleBooking));
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        BookingResponse response = bookingService.completeBooking(1L);
+
+        assertEquals(BookingStatus.COMPLETED, response.getStatus());
+        verify(eventPublisher).publishBookingCompleted(sampleBooking);
     }
 }
