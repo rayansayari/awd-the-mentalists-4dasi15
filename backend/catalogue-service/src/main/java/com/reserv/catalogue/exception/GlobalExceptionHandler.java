@@ -1,6 +1,9 @@
 package com.reserv.catalogue.exception;
 
 import com.reserv.catalogue.dto.ErrorResponse;
+import feign.FeignException;
+import feign.RetryableException;
+import feign.codec.DecodeException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -127,6 +130,70 @@ public class GlobalExceptionHandler {
                 request,
                 null
         );
+    }
+
+    @ExceptionHandler(FeignException.NotFound.class)
+    public ResponseEntity<ErrorResponse> handleFeignNotFound(
+            FeignException.NotFound ex,
+            HttpServletRequest request
+    ) {
+        log.warn("Ressource distante introuvable sur {} : {}", request.getRequestURI(), ex.getMessage());
+        return buildResponse(
+                HttpStatus.NOT_FOUND,
+                "Ressource introuvable dans le service distant",
+                request,
+                null
+        );
+    }
+
+    @ExceptionHandler(DecodeException.class)
+    public ResponseEntity<ErrorResponse> handleFeignDecodeException(
+            DecodeException ex,
+            HttpServletRequest request
+    ) {
+        log.error("Reponse JSON illisible du service distant sur {}", request.getRequestURI(), ex);
+        return buildResponse(
+                HttpStatus.BAD_GATEWAY,
+                "Reponse JSON illisible depuis le service distant",
+                request,
+                null
+        );
+    }
+
+    @ExceptionHandler(RetryableException.class)
+    public ResponseEntity<ErrorResponse> handleFeignRetryable(
+            RetryableException ex,
+            HttpServletRequest request
+    ) {
+        log.error("Service distant injoignable sur {} : {}", request.getRequestURI(), ex.getMessage());
+        return buildResponse(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "Service distant indisponible ou absent d'Eureka",
+                request,
+                null
+        );
+    }
+
+    @ExceptionHandler(FeignException.class)
+    public ResponseEntity<ErrorResponse> handleFeignException(
+            FeignException ex,
+            HttpServletRequest request
+    ) {
+        int remoteStatus = ex.status();
+        log.error("Erreur de communication OpenFeign sur {} (HTTP {}) : {}",
+                request.getRequestURI(), remoteStatus, ex.getMessage());
+        return switch (remoteStatus) {
+            case 400 -> buildResponse(HttpStatus.BAD_REQUEST, "Requete invalide vers le service distant", request, null);
+            case 401 -> buildResponse(HttpStatus.UNAUTHORIZED, "Authentification requise par le service distant", request, null);
+            case 403 -> buildResponse(HttpStatus.FORBIDDEN, "Acces refuse par le service distant", request, null);
+            case 404 -> buildResponse(HttpStatus.NOT_FOUND, "Ressource introuvable dans le service distant", request, null);
+            default -> buildResponse(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Service distant indisponible ou erreur de communication",
+                    request,
+                    null
+            );
+        };
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)

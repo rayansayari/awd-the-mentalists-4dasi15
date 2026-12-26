@@ -27,6 +27,8 @@ public interface PaymentService {
 
     RefundResponse refundPayment(Long id, RefundRequest request);
 
+    void refundByBookingId(Long bookingId, String reason);
+
     List<RefundResponse> getRefunds(Long paymentId);
 
     InvoiceResponse getInvoice(Long paymentId);

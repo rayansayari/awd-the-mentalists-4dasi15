@@ -12,11 +12,37 @@ La conception détaillée (données, endpoints) est décrite dans [le rapport te
 
 ## Fonctionnement
 
-- Pour publier un avis, le service interroge le **Booking Service** en REST (`GET /api/bookings/{id}`, URL configurée par `booking.service.url`, par défaut `http://localhost:8084`). L'avis n'est accepté que si la réservation a le statut `COMPLETED`.
+- À la réception de `booking.completed` (RabbitMQ), la réservation est enregistrée comme évaluable (`ReviewableBooking`). Aucun avis n'est créé automatiquement.
+- Si l'événement n'a pas été reçu, le service interroge en secours le **Booking Service** en REST (`GET /api/bookings/{id}`, URL `booking.service.url`). À désactiver avec `BOOKING_REST_FALLBACK_ENABLED=false` dès que le Booking Service publie réellement `booking.completed`.
 - Un client ne peut publier qu'**un seul avis par réservation**, avec une note de 1 à 5, uniquement sur **sa** réservation terminée.
 - À chaque avis publié, modifié, masqué ou supprimé, la note moyenne du professionnel (`ProviderRatingSummary`, avis `PUBLISHED` uniquement) est recalculée.
-- Si le Booking Service est arrêté ou injoignable, la publication d'un avis et la vérification d'éligibilité répondent **503**.
-- Aucun broker de messages (pas de RabbitMQ) : la communication est uniquement synchrone en REST.
+- Si l'événement n'a pas été reçu et que le Booking Service est injoignable, la publication d'un avis et la vérification d'éligibilité répondent **503**.
+- Si la moyenne a changé, `review.rating-updated` est publié après le commit. Si RabbitMQ est arrêté, l'avis est conservé et l'échec est journalisé (l'événement n'est pas renvoyé plus tard).
+
+## Événements RabbitMQ
+
+| Élément | Nom |
+|---|---|
+| Exchange (topic, durable) | `awd.events` |
+| Routing key consommée | `booking.completed` |
+| File de consommation | `review.booking-completed.queue` |
+| File d'erreur (après 3 tentatives) | `review.booking-completed.dlq` |
+| Routing key publiée | `review.rating-updated` |
+| File de suivi (100 derniers événements) | `review.events.trace` |
+
+La file de suivi garde une copie des événements reçus et publiés, pour les voir avec **Get messages** sur `http://localhost:15672`. Elle est créée au démarrage ; `REVIEW_EVENTS_TRACE_ENABLED=false` la désactive (la file déjà créée se supprime à la main).
+
+La file recevant `review.rating-updated` doit être déclarée par le Provider Service.
+
+```json
+// booking.completed (reçu)
+{ "eventId": "evt-601", "eventType": "BookingCompleted",
+  "data": { "bookingId": 42, "clientId": 7, "providerId": 15, "serviceId": 3, "status": "COMPLETED" } }
+
+// review.rating-updated (publié)
+{ "eventId": "evt-701", "eventType": "ReviewRatingUpdated",
+  "data": { "providerId": 15, "averageRating": 4.60, "ratingCount": 23 } }
+```
 
 ## Endpoints
 
@@ -43,12 +69,33 @@ Pour tester avec Postman avant que la Gateway ne les ajoute, envoyer ces deux en
 
 ## Lancer le service
 
-Prérequis : MariaDB/XAMPP (`localhost:3306`, base `review_db`, utilisateur `root`), Eureka (`localhost:8761`) et, pour publier un avis, le Booking Service (`localhost:8084`) démarrés.
+Prérequis : MariaDB/XAMPP (`localhost:3306`, base `review_db`, utilisateur `root`), RabbitMQ (`localhost:5672`, variables `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD`) et Eureka (`localhost:8761`) démarrés.
 
 ```bash
 cd backend/review-service
 mvn spring-boot:run
 ```
+
+Tests (sans MySQL, RabbitMQ ni Eureka) : `mvn test`.
+
+### Avec Docker
+
+Créer d'abord `backend/.env` (ignoré par Git), commun à tous les services :
+
+```properties
+DB_USERNAME=awd
+DB_PASSWORD=<mot de passe>
+DB_ROOT_PASSWORD=<mot de passe root>
+JWT_SECRET=<clé Base64 commune à l'équipe>
+```
+
+```bash
+cd backend
+docker compose up -d --build review-service
+docker compose logs -f review-service
+```
+
+MySQL, RabbitMQ et Eureka démarrent automatiquement avant le Review Service ; la base `review_db` est créée au premier lancement.
 
 ## Route à ajouter dans l'API Gateway
 

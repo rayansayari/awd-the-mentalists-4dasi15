@@ -10,6 +10,8 @@ import com.reserv.review.dto.ReviewUpdateRequest;
 import com.reserv.review.entity.ProviderRatingSummary;
 import com.reserv.review.entity.Review;
 import com.reserv.review.entity.ReviewStatus;
+import com.reserv.review.entity.ReviewableBooking;
+import com.reserv.review.event.RatingUpdatedEvent;
 import com.reserv.review.exception.ForbiddenException;
 import com.reserv.review.exception.InvalidReviewException;
 import com.reserv.review.exception.ResourceNotFoundException;
@@ -17,17 +19,27 @@ import com.reserv.review.exception.ReviewConflictException;
 import com.reserv.review.exception.UnauthorizedException;
 import com.reserv.review.repository.ProviderRatingSummaryRepository;
 import com.reserv.review.repository.ReviewRepository;
+import com.reserv.review.repository.ReviewableBookingRepository;
 import com.reserv.review.service.ReviewService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Implémentation de la logique métier du Review Service.
- * La fin de prestation est vérifiée auprès du Booking Service (appel REST).
+ * La fin de prestation est connue par l'événement booking.completed ; à défaut, elle est vérifiée
+ * auprès du Booking Service (appel REST de secours).
+ * Les écritures sont en READ_COMMITTED pour que la moyenne tienne compte des avis validés entre-temps.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -37,16 +49,18 @@ public class ReviewServiceImpl implements ReviewService {
 
     private final ReviewRepository reviewRepository;
     private final ProviderRatingSummaryRepository summaryRepository;
+    private final ReviewableBookingRepository reviewableBookingRepository;
     private final BookingClient bookingClient;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ReviewResponse createReview(Long userId, ReviewCreateRequest request) {
         requireAuthenticated(userId);
         validateRating(request.getRating());
 
         // Réservation inconnue ou non terminée -> 403
-        BookingInfo booking = bookingClient.findById(request.getBookingId())
+        BookingInfo booking = findBooking(request.getBookingId())
                 .orElseThrow(() -> new ForbiddenException(
                         "Réservation introuvable ou prestation non terminée : l'avis n'est pas autorisé"));
 
@@ -72,6 +86,7 @@ public class ReviewServiceImpl implements ReviewService {
                 .status(ReviewStatus.PUBLISHED)
                 .build();
         Review saved = reviewRepository.save(review);
+        reviewableBookingRepository.findById(saved.getBookingId()).ifPresent(ReviewableBooking::markAsReviewed);
 
         recomputeProviderRating(saved.getProviderId());
         return toResponse(saved);
@@ -123,7 +138,7 @@ public class ReviewServiceImpl implements ReviewService {
     @Override
     public EligibilityResponse checkEligibility(Long bookingId, Long userId) {
         requireAuthenticated(userId);
-        BookingInfo booking = bookingClient.findById(bookingId)
+        BookingInfo booking = findBooking(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Réservation " + bookingId + " introuvable"));
 
         boolean eligible = false;
@@ -146,7 +161,7 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ReviewResponse updateReview(Long id, Long userId, ReviewUpdateRequest request) {
         requireAuthenticated(userId);
         validateRating(request.getRating());
@@ -168,7 +183,7 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void deleteReview(Long id, Long userId, String role) {
         requireAuthenticated(userId);
 
@@ -187,7 +202,7 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ReviewResponse hideReview(Long id, String role) {
         if (!isAdmin(role)) {
             throw new ForbiddenException("Seul un administrateur peut masquer un avis");
@@ -205,19 +220,57 @@ public class ReviewServiceImpl implements ReviewService {
         return toResponse(saved);
     }
 
+    @Override
+    @Transactional
+    public void registerCompletedBooking(Long bookingId, Long clientId, Long providerId) {
+        if (reviewableBookingRepository.existsById(bookingId)) {
+            log.info("Réservation {} déjà enregistrée comme évaluable : événement en double ignoré", bookingId);
+            return;
+        }
+        reviewableBookingRepository.save(ReviewableBooking.builder()
+                .bookingId(bookingId)
+                .clientId(clientId)
+                .providerId(providerId)
+                .completedAt(LocalDateTime.now())
+                .reviewed(reviewRepository.existsByBookingId(bookingId))
+                .build());
+        log.info("Réservation {} évaluable par le client {} (professionnel {})", bookingId, clientId, providerId);
+    }
+
     // ------------------------------------------------------------------ helpers
 
     /**
+     * Cherche la réservation dans les événements booking.completed reçus, puis via l'appel REST de secours.
+     */
+    private Optional<BookingInfo> findBooking(Long bookingId) {
+        return reviewableBookingRepository.findById(bookingId)
+                .map(reviewable -> BookingInfo.builder()
+                        .id(reviewable.getBookingId())
+                        .clientId(reviewable.getClientId())
+                        .providerId(reviewable.getProviderId())
+                        .status("COMPLETED")
+                        .build())
+                .or(() -> bookingClient.findById(bookingId));
+    }
+
+    /**
      * Recalcule la note moyenne du professionnel (avis PUBLISHED uniquement).
+     * review.rating-updated n'est émis que si la moyenne a réellement changé (envoi après le commit).
      */
     private void recomputeProviderRating(Long providerId) {
+        // Verrou pris avant le calcul : les avis simultanés d'un même professionnel sont traités un par un
+        ProviderRatingSummary summary = summaryRepository.findByIdForUpdate(providerId)
+                .orElseGet(() -> ProviderRatingSummary.builder().providerId(providerId).build());
+        BigDecimal previousAverage = summary.getAverageRating();
+
         long count = reviewRepository.countByProviderIdAndStatus(providerId, ReviewStatus.PUBLISHED);
         Double average = reviewRepository.averageRatingByProviderIdAndStatus(providerId, ReviewStatus.PUBLISHED);
-
-        ProviderRatingSummary summary = summaryRepository.findById(providerId)
-                .orElseGet(() -> ProviderRatingSummary.builder().providerId(providerId).build());
         summary.recomputeAverage(average, count);
         summaryRepository.save(summary);
+
+        if (previousAverage == null || previousAverage.compareTo(summary.getAverageRating()) != 0) {
+            eventPublisher.publishEvent(RatingUpdatedEvent.of(summary));
+        }
     }
 
     private Review findReview(Long id) {

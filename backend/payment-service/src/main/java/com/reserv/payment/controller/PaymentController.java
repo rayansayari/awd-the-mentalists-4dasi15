@@ -37,13 +37,16 @@ public class PaymentController {
     // ---------- CREATE ----------
 
     @Operation(summary = "Initier ou relancer un paiement",
-            description = "Crée un paiement pour une réservation. Une même idempotencyKey renvoie le paiement "
-                    + "déjà créé. Un paiement FAILED est relancé. Le paiement est simulé.")
+            description = "Vérifie la réservation en synchrone (OpenFeign + Resilience4j), crée ou relance le paiement, "
+                    + "puis publie PaymentSucceeded ou PaymentFailed sur RabbitMQ (awd.events). Le paiement est simulé.")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Paiement traité (SUCCEEDED)"),
             @ApiResponse(responseCode = "400", description = "Données invalides"),
             @ApiResponse(responseCode = "402", description = "Paiement refusé (montant au-dessus du plafond)"),
-            @ApiResponse(responseCode = "409", description = "Un paiement existe déjà pour cette réservation")
+            @ApiResponse(responseCode = "404", description = "Réservation introuvable dans booking-service"),
+            @ApiResponse(responseCode = "409", description = "Paiement déjà existant ou réservation annulée"),
+            @ApiResponse(responseCode = "502", description = "Réponse illisible de booking-service"),
+            @ApiResponse(responseCode = "503", description = "Service booking-service indisponible (fallback Resilience4j)")
     })
     @PostMapping
     public ResponseEntity<PaymentResponse> createPayment(@Valid @RequestBody PaymentRequest request) {
@@ -121,7 +124,8 @@ public class PaymentController {
     // ---------- REFUNDS ----------
 
     @Operation(summary = "Rembourser un paiement",
-            description = "Le corps est optionnel : sans montant, la totalité du reste est remboursée.")
+            description = "Le corps est optionnel : sans montant, la totalité du reste est remboursée. "
+                    + "Publie PaymentRefunded sur RabbitMQ (awd.events).")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Remboursement effectué"),
             @ApiResponse(responseCode = "400", description = "Paiement non réussi ou montant trop élevé"),
