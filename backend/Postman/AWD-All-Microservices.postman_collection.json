@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "AWD The Mentalists - Tous les microservices",
-    "description": "Collection de test end-to-end : user, catalogue, provider, booking, payment, review, notification + gateway.\n\nORDRE : lancer la collection entiere avec le Collection Runner (les dossiers 1 a 9 s'enchainent et s'echangent des variables : tokens, ids...).\n\nPREREQUIS : MySQL/MariaDB demarre, services lances. Les URL par defaut ciblent chaque service en direct. Pour passer par la gateway, remplacer toutes les variables *Url par http://localhost:9090 (attention : /api/categories et /api/notifications ne sont pas routes par la gateway actuelle).\n\nADMIN : un ADMIN ne peut pas s'inscrire par l'API. Pour activer les tests [ADMIN], renseigner adminEmail et adminPassword (compte cree en base). Sinon ces requetes sont ignorees.",
+    "description": "Collection de test end-to-end : user, catalogue, provider, booking, payment, review, notification + gateway.\n\nORDRE : lancer la collection entiere avec le Collection Runner (les dossiers 1 a 9 s'enchainent et s'echangent des variables : tokens, ids...).\n\nPREREQUIS : MySQL/MariaDB demarre, services lances. Les URL par defaut ciblent chaque service en direct. Pour passer par la gateway, remplacer toutes les variables *Url par http://localhost:9090 (attention : /api/categories n'est pas route par la gateway actuelle).\n\nADMIN : un ADMIN ne peut pas s'inscrire par l'API. Pour activer les tests [ADMIN], renseigner adminEmail et adminPassword (compte cree en base). Sinon ces requetes sont ignorees.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -6703,13 +6703,110 @@
       "name": "7 - Notification Service (8087)",
       "item": [
         {
-          "name": "Envoyer une notification SYSTEM (202)",
+          "name": "Notifications d'un utilisateur (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
+            "url": "{{notificationUrl}}/api/notifications/user/{{clientId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function(){ pm.response.to.have.status(200); });",
+                  "pm.test(\"Au moins la notification de bienvenue\", function(){ var b = pm.response.json(); pm.expect(b.length >= 1).to.be.true; });",
+                  "if (pm.response.code < 300) { pm.collectionVariables.set(\"notificationId\", pm.response.json()[0].id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sans jeton (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{notificationUrl}}/api/notifications/user/{{clientId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", function(){ pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Notifications d'un autre utilisateur (403)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
+            "url": "{{notificationUrl}}/api/notifications/user/99999999"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", function(){ pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Envoyer une notification en CLIENT interdit (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
+            "url": "{{notificationUrl}}/api/notifications/send"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", function(){ pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ADMIN] Envoyer une notification SYSTEM (202)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
             "url": "{{notificationUrl}}/api/notifications/send",
@@ -6725,6 +6822,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -6738,13 +6844,17 @@
           ]
         },
         {
-          "name": "Envoyer une notification EMAIL (202)",
+          "name": "[ADMIN] Envoyer une notification EMAIL (202)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
             "url": "{{notificationUrl}}/api/notifications/send",
@@ -6760,6 +6870,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -6772,13 +6891,17 @@
           ]
         },
         {
-          "name": "Envoyer type invalide (400)",
+          "name": "[ADMIN] Envoyer type invalide (400)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
             "url": "{{notificationUrl}}/api/notifications/send",
@@ -6794,6 +6917,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -6805,13 +6937,17 @@
           ]
         },
         {
-          "name": "Envoyer titre vide (400)",
+          "name": "[ADMIN] Envoyer titre vide (400)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
             "url": "{{notificationUrl}}/api/notifications/send",
@@ -6827,6 +6963,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -6838,13 +6983,17 @@
           ]
         },
         {
-          "name": "Envoyer message vide (400)",
+          "name": "[ADMIN] Envoyer message vide (400)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
             "url": "{{notificationUrl}}/api/notifications/send",
@@ -6860,6 +7009,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -6871,13 +7029,17 @@
           ]
         },
         {
-          "name": "Envoyer userId negatif (400)",
+          "name": "[ADMIN] Envoyer userId negatif (400)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
             "url": "{{notificationUrl}}/api/notifications/send",
@@ -6893,6 +7055,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -6904,13 +7075,17 @@
           ]
         },
         {
-          "name": "Envoyer titre trop long (400)",
+          "name": "[ADMIN] Envoyer titre trop long (400)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
             "url": "{{notificationUrl}}/api/notifications/send",
@@ -6926,6 +7101,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -6937,13 +7121,17 @@
           ]
         },
         {
-          "name": "Envoyer corps vide (400)",
+          "name": "[ADMIN] Envoyer corps vide (400)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
             "url": "{{notificationUrl}}/api/notifications/send",
@@ -6959,6 +7147,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -6973,7 +7170,12 @@
           "name": "Notification par ID (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{notificationUrl}}/api/notifications/{{notificationId}}"
           },
           "event": [
@@ -6992,7 +7194,12 @@
           "name": "Notification inexistante (404)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{notificationUrl}}/api/notifications/99999999"
           },
           "event": [
@@ -7008,50 +7215,15 @@
           ]
         },
         {
-          "name": "Notifications d'un utilisateur (200)",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{notificationUrl}}/api/notifications/user/{{clientId}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status 200\", function(){ pm.response.to.have.status(200); });",
-                  "pm.test(\"Au moins 2 notifications\", function(){ var b = pm.response.json(); pm.expect(b.length >= 2).to.be.true; });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Notifications d'un utilisateur sans notification (200 vide)",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{notificationUrl}}/api/notifications/user/99999999"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status 200\", function(){ pm.response.to.have.status(200); });",
-                  "pm.test(\"Liste vide\", function(){ var b = pm.response.json(); pm.expect(Array.isArray(b) && b.length === 0).to.be.true; });"
-                ]
-              }
-            }
-          ]
-        },
-        {
           "name": "Notifications non lues (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{notificationUrl}}/api/notifications/user/{{clientId}}/unread"
           },
           "event": [
@@ -7071,7 +7243,12 @@
           "name": "Marquer comme lue (200)",
           "request": {
             "method": "PUT",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{notificationUrl}}/api/notifications/{{notificationId}}/read"
           },
           "event": [
@@ -7091,7 +7268,12 @@
           "name": "Marquer deux fois comme lue (200)",
           "request": {
             "method": "PUT",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{notificationUrl}}/api/notifications/{{notificationId}}/read"
           },
           "event": [
@@ -7111,7 +7293,12 @@
           "name": "La notification lue n'est plus dans les non lues (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{notificationUrl}}/api/notifications/user/{{clientId}}/unread"
           },
           "event": [
@@ -7131,7 +7318,12 @@
           "name": "Marquer inexistante comme lue (404)",
           "request": {
             "method": "PUT",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{notificationUrl}}/api/notifications/99999999/read"
           },
           "event": [
@@ -7141,6 +7333,112 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status 404\", function(){ pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ADMIN] Toutes les notifications (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{notificationUrl}}/api/notifications"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function(){ pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nombre de non lues (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
+            "url": "{{notificationUrl}}/api/notifications/user/{{clientId}}/unread-count"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function(){ pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tout marquer comme lu (200)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
+            "url": "{{notificationUrl}}/api/notifications/user/{{clientId}}/read-all"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function(){ pm.response.to.have.status(200); });",
+                  "pm.test(\"Tout est lu\", function(){ pm.expect(pm.response.json().every(function(n){ return n.status === \"READ\"; })).to.be.true; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Supprimer une notification (204)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
+            "url": "{{notificationUrl}}/api/notifications/{{notificationId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 204\", function(){ pm.response.to.have.status(204); });"
                 ]
               }
             }

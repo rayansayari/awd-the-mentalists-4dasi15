@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 
 import java.time.LocalDateTime;
 
@@ -22,7 +23,9 @@ import java.time.LocalDateTime;
         indexes = {
                 @Index(name = "idx_notifications_user_id", columnList = "user_id"),
                 @Index(name = "idx_notifications_user_status", columnList = "user_id, status")
-        }
+        },
+        // One event can notify several users, but each of them only once
+        uniqueConstraints = @UniqueConstraint(name = "uk_notifications_event_user", columnNames = {"event_id", "user_id"})
 )
 public class Notification {
 
@@ -52,6 +55,21 @@ public class Notification {
 
     @Column(name = "sent_at")
     private LocalDateTime sentAt;
+
+    @Column(name = "read_at")
+    private LocalDateTime readAt;
+
+    /** Business event at the origin of the notification, null when created through the REST API. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 32)
+    private NotificationCategory category;
+
+    /** Booking concerned by the notification. */
+    @Column(name = "reference_id")
+    private Long referenceId;
+
+    @Column(name = "event_id", length = 100)
+    private String eventId;
 
     public Notification() {
     }
@@ -89,6 +107,9 @@ public class Notification {
      */
     public void markAsRead() {
         this.status = NotificationStatus.READ;
+        if (this.readAt == null) {
+            this.readAt = LocalDateTime.now();
+        }
     }
 
     public Long getId() {
@@ -153,5 +174,37 @@ public class Notification {
 
     public void setSentAt(LocalDateTime sentAt) {
         this.sentAt = sentAt;
+    }
+
+    public LocalDateTime getReadAt() {
+        return readAt;
+    }
+
+    public void setReadAt(LocalDateTime readAt) {
+        this.readAt = readAt;
+    }
+
+    public NotificationCategory getCategory() {
+        return category;
+    }
+
+    public void setCategory(NotificationCategory category) {
+        this.category = category;
+    }
+
+    public Long getReferenceId() {
+        return referenceId;
+    }
+
+    public void setReferenceId(Long referenceId) {
+        this.referenceId = referenceId;
+    }
+
+    public String getEventId() {
+        return eventId;
+    }
+
+    public void setEventId(String eventId) {
+        this.eventId = eventId;
     }
 }

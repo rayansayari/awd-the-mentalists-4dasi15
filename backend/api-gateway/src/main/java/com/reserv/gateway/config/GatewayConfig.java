@@ -29,6 +29,9 @@ public class GatewayConfig {
                 .route("payment-service", r -> r
                         .path("/api/payments/**")
                         .uri("lb://payment-service"))
+                .route("notification-service", r -> r
+                        .path("/api/notifications/**")
+                        .uri("lb://notification-service"))
                 .build();
     }
 }
