@@ -1,6 +1,7 @@
 package com.awd.monolith.notification.dto;
 
 import com.awd.monolith.notification.entity.Notification;
+import com.awd.monolith.notification.entity.NotificationCategory;
 import com.awd.monolith.notification.entity.NotificationStatus;
 import com.awd.monolith.notification.entity.NotificationType;
 
@@ -17,8 +18,24 @@ public record NotificationResponse(
         NotificationType type,
         NotificationStatus status,
         LocalDateTime createdAt,
-        LocalDateTime sentAt
+        LocalDateTime sentAt,
+        LocalDateTime readAt,
+        NotificationCategory category,
+        Long referenceId
 ) {
+
+    public NotificationResponse(
+            Long id,
+            Long userId,
+            String title,
+            String message,
+            NotificationType type,
+            NotificationStatus status,
+            LocalDateTime createdAt,
+            LocalDateTime sentAt
+    ) {
+        this(id, userId, title, message, type, status, createdAt, sentAt, null, null, null);
+    }
     public static NotificationResponse from(Notification notification) {
         return new NotificationResponse(
                 notification.getId(),
@@ -28,7 +45,10 @@ public record NotificationResponse(
                 notification.getType(),
                 notification.getStatus(),
                 notification.getCreatedAt(),
-                notification.getSentAt()
+                notification.getSentAt(),
+                notification.getReadAt(),
+                notification.getCategory(),
+                notification.getReferenceId()
         );
     }
 }

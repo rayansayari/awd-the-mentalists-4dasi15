@@ -1,5 +1,7 @@
 package com.awd.monolith.notification.service;
 
+import com.awd.monolith.notification.entity.NotificationType;
+import com.awd.monolith.notification.event.NotificationMessage;
 import com.awd.monolith.notification.dto.NotificationResponse;
 import com.awd.monolith.notification.dto.SendNotificationRequest;
 import com.awd.monolith.notification.entity.Notification;
@@ -83,6 +85,59 @@ public class NotificationServiceImpl implements NotificationService {
         notification.markAsRead();
         Notification saved = notificationRepository.save(notification);
         return NotificationResponse.from(saved);
+    }
+
+    @Override
+    @Transactional
+    public void notifyFromEvent(NotificationMessage message) {
+        if (notificationRepository.existsByEventIdAndUserId(message.eventId(), message.userId())) {
+            return;
+        }
+        Notification notification = new Notification(
+                message.userId(),
+                message.title(),
+                message.message(),
+                NotificationType.SYSTEM
+        );
+        notification.setEventId(message.eventId());
+        notification.setCategory(message.category());
+        notification.setReferenceId(message.referenceId());
+        notification.send();
+        Notification saved = notificationRepository.save(notification);
+        notificationLogRepository.save(
+                new NotificationLog(saved.getId(), saved.getType().name(), "SENT")
+        );
+    }
+
+    @Override
+    public List<NotificationResponse> getAllNotifications() {
+        return notificationRepository.findAllByOrderByCreatedAtDesc().stream()
+                .map(NotificationResponse::from)
+                .toList();
+    }
+
+    @Override
+    public long countUnreadNotifications(Long userId) {
+        return notificationRepository.countByUserIdAndStatusNot(userId, NotificationStatus.READ);
+    }
+
+    @Override
+    @Transactional
+    public List<NotificationResponse> markAllAsRead(Long userId) {
+        List<Notification> unread = notificationRepository
+                .findByUserIdAndStatusNotOrderByCreatedAtDesc(userId, NotificationStatus.READ);
+        unread.forEach(Notification::markAsRead);
+        return notificationRepository.saveAll(unread).stream()
+                .map(NotificationResponse::from)
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public void deleteNotification(Long id) {
+        Notification notification = findNotificationOrThrow(id);
+        notificationLogRepository.deleteByNotificationId(id);
+        notificationRepository.delete(notification);
     }
 
     private Notification findNotificationOrThrow(Long id) {
