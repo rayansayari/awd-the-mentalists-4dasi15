@@ -1,0 +1,1749 @@
+{
+  "info": {
+    "name": "ServiceHub - Provider Service (démonstration)",
+    "_postman_id": "5b0f6c1e-2a47-4d39-8e15-7c9d0a3b8f21",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Démonstration des communications du Provider Service : synchrone (OpenFeign + Eureka) et asynchrone (RabbitMQ).\n\nAvant : démarrer le backend et avoir au moins un service dans le catalogue.\nLancer les dossiers dans l'ordre, de 0 à 8. Le dossier 7 demande d'arrêter le Catalogue à la main ; sinon il est ignoré.\nPeut être relancée autant de fois que voulu."
+  },
+  "item": [
+    {
+      "name": "0. Vérifier que tout est prêt",
+      "description": "À lancer en premier. Si une vérification est rouge ici, inutile de continuer.",
+      "item": [
+        {
+          "name": "0.1 Eureka : les services sont UP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Eureka répond (200)', () => pm.response.to.have.status(200));",
+                  "const apps = pm.response.json().applications.application;",
+                  "['PROVIDER-SERVICE', 'USER-SERVICE', 'CATALOGUE-SERVICE', 'API-GATEWAY'].forEach((nom) => {",
+                  "  pm.test(nom + ' est UP', () => {",
+                  "    const app = apps.find((a) => a.name === nom);",
+                  "    pm.expect(app, nom + ' absent').to.be.an('object');",
+                  "    pm.expect([].concat(app.instance)[0].status).to.eql('UP');",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{eurekaUrl}}/eureka/apps",
+              "host": [
+                "{{eurekaUrl}}"
+              ],
+              "path": [
+                "eureka",
+                "apps"
+              ]
+            },
+            "description": "Eureka permet au Provider de trouver les autres services par leur nom."
+          },
+          "response": []
+        },
+        {
+          "name": "0.2 Catalogue : au moins un service disponible",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Catalogue joignable (200)', () => pm.response.to.have.status(200));",
+                  "const service = pm.response.json()[0];",
+                  "pm.test('Le catalogue contient un service', () => pm.expect(service, 'ajouter un service avec le compte admin').to.be.an('object'));",
+                  "if (service) pm.collectionVariables.set('catalogSkillName', service.name);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/services",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "services"
+              ]
+            },
+            "description": "Le premier service du catalogue servira de compétence valide."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "1. Compte prestataire",
+      "description": "Crée un compte neuf à chaque lancement et garde son jeton JWT.",
+      "item": [
+        {
+          "name": "1.1 Créer le compte",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('providerEmail', 'sami.pro.' + Date.now() + '@servicehub.tn');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Compte créé (201)', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('token', json.accessToken);",
+                  "pm.collectionVariables.set('userId', json.user.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Le jeton et le numéro du compte sont enregistrés automatiquement.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sami\",\n  \"lastname\": \"Trabelsi\",\n  \"email\": \"{{providerEmail}}\",\n  \"password\": \"{{providerPassword}}\",\n  \"role\": \"PROVIDER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "1.2 Se connecter",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Connexion réussie (200)', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('token', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "À relancer si le jeton a expiré (réponses 401).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{providerEmail}}\",\n  \"password\": \"{{providerPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2. Synchrone : Provider → User Service",
+      "description": "Le Provider interroge le User Service avec OpenFeign et attend sa réponse.",
+      "item": [
+        {
+          "name": "2.1 Avant : la fiche n'existe pas",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Aucune fiche (404)', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/providers/by-user/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "providers",
+                "by-user",
+                "{{userId}}"
+              ]
+            },
+            "description": "La lecture ne crée rien."
+          },
+          "response": []
+        },
+        {
+          "name": "2.2 Créer la fiche",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Fiche créée (201)', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('providerId', json.id);",
+                  "pm.test('Le nom vient du User Service', () => pm.expect(json.firstName).to.eql('Sami'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/providers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "providers"
+              ]
+            },
+            "description": "La requête n'envoie aucun nom : « Sami » est lu dans le User Service. C'est la preuve de l'appel synchrone.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": {{userId}},\n  \"description\": \"Plombier qualifié\",\n  \"experienceYears\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "3. Synchrone : Provider → Catalogue",
+      "description": "Le Provider demande au Catalogue si la compétence existe avant de l'enregistrer.",
+      "item": [
+        {
+          "name": "3.1 Lire le catalogue à travers le Provider",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Catalogue lu par le Provider (200)', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/skills/catalog",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "skills",
+                "catalog"
+              ]
+            },
+            "description": "C'est le Provider qui répond, après avoir interrogé le Catalogue."
+          },
+          "response": []
+        },
+        {
+          "name": "3.2 Préparer une compétence du catalogue",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Compétence créée (201) ou déjà là (409)', () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/skills",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "skills"
+              ]
+            },
+            "description": "409 est normal à partir du deuxième lancement.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{catalogSkillName}}\",\n  \"description\": \"Compétence du catalogue\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "3.3 Retrouver son numéro",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const trouvee = pm.response.json().find((c) => c.name.toLowerCase() === pm.variables.get('catalogSkillName').toLowerCase());",
+                  "pm.test('Compétence trouvée', () => pm.expect(trouvee, 'compétence absente').to.be.an('object'));",
+                  "if (trouvee) pm.collectionVariables.set('skillId', trouvee.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/skills",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "skills"
+              ]
+            },
+            "description": "Enregistre skillId."
+          },
+          "response": []
+        },
+        {
+          "name": "3.4 Ajouter la compétence : acceptée",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Le Catalogue la connaît : acceptée (201)', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/providers/{{providerId}}/skills",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "providers",
+                "{{providerId}}",
+                "skills"
+              ]
+            },
+            "description": "Appel synchrone au Catalogue, puis enregistrement.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"skillId\": {{skillId}},\n  \"experienceLevel\": \"EXPERT\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "3.5 Préparer une compétence hors catalogue",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const lien = (chemin) => pm.variables.replaceIn('{{baseUrl}}' + chemin);",
+                  "const garder = (c) => pm.collectionVariables.set('unknownSkillName', c.name);",
+                  "pm.sendRequest(lien('/api/services'), (e1, services) => {",
+                  "  const pris = services.json().map((s) => s.id);",
+                  "  const creer = (essais) => pm.sendRequest({",
+                  "    url: lien('/api/skills'),",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + pm.variables.get('token') },",
+                  "    body: { mode: 'raw', raw: JSON.stringify({ name: 'Hors catalogue ' + Date.now(), description: 'Essai Postman' }) },",
+                  "  }, (e2, reponse) => {",
+                  "    if (e2 || reponse.code !== 201) return console.error('Création impossible', e2 || reponse.code);",
+                  "    if (pris.includes(reponse.json().id) && essais > 1) return creer(essais - 1);",
+                  "    garder(reponse.json());",
+                  "  });",
+                  "  pm.sendRequest(lien('/api/skills'), (e3, skills) => {",
+                  "    const libre = skills.json().find((c) => c.name.startsWith('Hors catalogue ') && !pris.includes(c.id));",
+                  "    if (libre) garder(libre); else creer(30);",
+                  "  });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const trouvee = pm.response.json().find((c) => c.name.toLowerCase() === pm.variables.get('unknownSkillName').toLowerCase());",
+                  "pm.test('Compétence trouvée', () => pm.expect(trouvee, 'compétence absente').to.be.an('object'));",
+                  "if (trouvee) pm.collectionVariables.set('badSkillId', trouvee.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/skills",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "skills"
+              ]
+            },
+            "description": "Le script crée une compétence qui existe dans le Provider mais pas dans le catalogue, ou réutilise celle du lancement précédent.\n\nSon numéro ne doit pas être celui d'un service : le Provider cherche d'abord par numéro, et l'accepterait à tort (défaut connu)."
+          },
+          "response": []
+        },
+        {
+          "name": "3.6 Ajouter la compétence inconnue : refusée",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Le Catalogue ne la connaît pas : refusée (400)', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/providers/{{providerId}}/skills",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "providers",
+                "{{providerId}}",
+                "skills"
+              ]
+            },
+            "description": "Le refus prouve que le Provider a vraiment attendu la réponse du Catalogue.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"skillId\": {{badSkillId}},\n  \"experienceLevel\": \"JUNIOR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "4. Synchrone : les autres services → Provider",
+      "description": "Les adresses que les autres services appellent. Aucune ne donne d'e-mail.",
+      "item": [
+        {
+          "name": "4.1 Booking et Notification : infos de réservation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Informations reçues (200)', () => pm.response.to.have.status(200));",
+                  "pm.test('Aucun e-mail', () => pm.expect(pm.response.text()).to.not.include('@'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/providers/{{providerId}}/booking-info",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "providers",
+                "{{providerId}}",
+                "booking-info"
+              ]
+            },
+            "description": "Appelée par Booking et Notification."
+          },
+          "response": []
+        },
+        {
+          "name": "4.2 Booking et Catalogue : fiche publique",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Fiche publique reçue (200)', () => pm.response.to.have.status(200));",
+                  "pm.test('Aucun e-mail', () => pm.expect(pm.response.text()).to.not.include('@'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/providers/{{providerId}}/public-profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "providers",
+                "{{providerId}}",
+                "public-profile"
+              ]
+            },
+            "description": "Appelée par Booking et Catalogue."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "5. Asynchrone : Provider → RabbitMQ",
+      "description": "Chaque action envoie un message. La requête suivante va le lire dans la file.\n\nOuvrir la console Postman (Ctrl + Alt + C) pour voir le contenu des messages.",
+      "item": [
+        {
+          "name": "5.1 La file est liée au Provider",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('RabbitMQ répond (200)', () => pm.response.to.have.status(200));",
+                  "pm.test('La file est liée à servicehub.provider.exchange', () => {",
+                  "  const lien = pm.response.json().find((b) => b.source === 'servicehub.provider.exchange');",
+                  "  pm.expect(lien, 'liaison absente').to.be.an('object');",
+                  "  pm.expect(lien.routing_key).to.eql('provider.*');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{rabbitUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{rabbitPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{rabbitUrl}}/api/queues/%2F/{{queue}}/bindings",
+              "host": [
+                "{{rabbitUrl}}"
+              ],
+              "path": [
+                "api",
+                "queues",
+                "%2F",
+                "{{queue}}",
+                "bindings"
+              ]
+            },
+            "description": "Montre la liaison entre l'exchange du Provider et la file."
+          },
+          "response": []
+        },
+        {
+          "name": "5.2 Ajouter la zone Tunis",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Zone ajoutée (201)', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/providers/{{providerId}}/zones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "providers",
+                "{{providerId}}",
+                "zones"
+              ]
+            },
+            "description": "Le Provider répond tout de suite, sans attendre un autre service pour le message.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"city\": \"Tunis\",\n  \"region\": \"Tunis\",\n  \"postalCode\": \"1000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "5.3 Lire le message de la zone",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Laisse à RabbitMQ le temps de recevoir le message.",
+                  "setTimeout(() => {}, 500);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('RabbitMQ répond (200)', () => pm.response.to.have.status(200));",
+                  "const moi = Number(pm.variables.get('providerId'));",
+                  "const messages = pm.response.json()",
+                  "  .map((m) => ({ cle: m.routing_key, ...JSON.parse(m.payload) }))",
+                  "  .filter((m) => m.providerId === moi);",
+                  "const dernier = messages[messages.length - 1];",
+                  "console.log('Messages de la fiche ' + moi + ' :', messages.map((m) => m.eventType).join(' > '));",
+                  "console.log('Dernier message :', JSON.stringify(dernier, null, 2));",
+                  "pm.test('Le message PROVIDER_UPDATED attend dans la file', () => {",
+                  "  pm.expect(dernier, 'aucun message pour cette fiche').to.be.an('object');",
+                  "  pm.expect(dernier.eventType).to.eql('PROVIDER_UPDATED');",
+                  "  pm.expect(dernier.cle).to.eql('provider.updated');",
+                  "});",
+                  "pm.test('Il contient la zone Tunis', () => pm.expect(dernier.data.serviceZones).to.include('Tunis'));",
+                  "pm.test('Le premier message était PROVIDER_CREATED', () => pm.expect(messages[0].eventType).to.eql('PROVIDER_CREATED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{rabbitUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{rabbitPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{rabbitUrl}}/api/queues/%2F/{{queue}}/get",
+              "host": [
+                "{{rabbitUrl}}"
+              ],
+              "path": [
+                "api",
+                "queues",
+                "%2F",
+                "{{queue}}",
+                "get"
+              ]
+            },
+            "description": "La zone ajoutée en 5.2 est dans le message.\n\nLes messages sont lus puis remis dans la file : rien n'est effacé.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"count\": 1000,\n  \"ackmode\": \"ack_requeue_true\",\n  \"encoding\": \"auto\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "5.4 Modifier la présentation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Fiche modifiée (200)', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/providers/{{providerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "providers",
+                "{{providerId}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Plombier certifié\",\n  \"experienceYears\": 8\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "5.5 Lire le message de la modification",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Laisse à RabbitMQ le temps de recevoir le message.",
+                  "setTimeout(() => {}, 500);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('RabbitMQ répond (200)', () => pm.response.to.have.status(200));",
+                  "const moi = Number(pm.variables.get('providerId'));",
+                  "const messages = pm.response.json()",
+                  "  .map((m) => ({ cle: m.routing_key, ...JSON.parse(m.payload) }))",
+                  "  .filter((m) => m.providerId === moi);",
+                  "const dernier = messages[messages.length - 1];",
+                  "console.log('Messages de la fiche ' + moi + ' :', messages.map((m) => m.eventType).join(' > '));",
+                  "console.log('Dernier message :', JSON.stringify(dernier, null, 2));",
+                  "pm.test('Le message PROVIDER_UPDATED attend dans la file', () => {",
+                  "  pm.expect(dernier, 'aucun message pour cette fiche').to.be.an('object');",
+                  "  pm.expect(dernier.eventType).to.eql('PROVIDER_UPDATED');",
+                  "  pm.expect(dernier.cle).to.eql('provider.updated');",
+                  "});",
+                  "pm.test('Il contient les 8 ans d\\'expérience', () => pm.expect(dernier.data.experienceYears).to.eql(8));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{rabbitUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{rabbitPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{rabbitUrl}}/api/queues/%2F/{{queue}}/get",
+              "host": [
+                "{{rabbitUrl}}"
+              ],
+              "path": [
+                "api",
+                "queues",
+                "%2F",
+                "{{queue}}",
+                "get"
+              ]
+            },
+            "description": "La nouvelle présentation est dans le message.\n\nLes messages sont lus puis remis dans la file : rien n'est effacé.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"count\": 1000,\n  \"ackmode\": \"ack_requeue_true\",\n  \"encoding\": \"auto\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "5.6 Activer la fiche",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Fiche activée (200)', () => pm.response.to.have.status(200));",
+                  "pm.test('Statut ACTIVE', () => pm.expect(pm.response.json().status).to.eql('ACTIVE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/providers/{{providerId}}/activate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "providers",
+                "{{providerId}}",
+                "activate"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "5.7 Lire le message de l'activation",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Laisse à RabbitMQ le temps de recevoir le message.",
+                  "setTimeout(() => {}, 500);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('RabbitMQ répond (200)', () => pm.response.to.have.status(200));",
+                  "const moi = Number(pm.variables.get('providerId'));",
+                  "const messages = pm.response.json()",
+                  "  .map((m) => ({ cle: m.routing_key, ...JSON.parse(m.payload) }))",
+                  "  .filter((m) => m.providerId === moi);",
+                  "const dernier = messages[messages.length - 1];",
+                  "console.log('Messages de la fiche ' + moi + ' :', messages.map((m) => m.eventType).join(' > '));",
+                  "console.log('Dernier message :', JSON.stringify(dernier, null, 2));",
+                  "pm.test('Le message PROVIDER_UPDATED attend dans la file', () => {",
+                  "  pm.expect(dernier, 'aucun message pour cette fiche').to.be.an('object');",
+                  "  pm.expect(dernier.eventType).to.eql('PROVIDER_UPDATED');",
+                  "  pm.expect(dernier.cle).to.eql('provider.updated');",
+                  "});",
+                  "pm.test('Il contient le statut ACTIVE', () => pm.expect(dernier.data.status).to.eql('ACTIVE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{rabbitUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{rabbitPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{rabbitUrl}}/api/queues/%2F/{{queue}}/get",
+              "host": [
+                "{{rabbitUrl}}"
+              ],
+              "path": [
+                "api",
+                "queues",
+                "%2F",
+                "{{queue}}",
+                "get"
+              ]
+            },
+            "description": "Le nouveau statut est dans le message.\n\nLes messages sont lus puis remis dans la file : rien n'est effacé.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"count\": 1000,\n  \"ackmode\": \"ack_requeue_true\",\n  \"encoding\": \"auto\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "6. Sécurité : les refus",
+      "description": "Ici, une réponse 401, 403 ou 409 est le bon résultat.",
+      "item": [
+        {
+          "name": "6.1 Sans jeton : refusé",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Jeton manquant (401)', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/providers/{{providerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "providers",
+                "{{providerId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "6.2 Pour un autre compte : refusé",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Compte d\\'un autre (403)', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/providers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "providers"
+              ]
+            },
+            "description": "Un prestataire ne peut pas créer la fiche de quelqu'un d'autre.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": 999999,\n  \"description\": \"Usurpation\",\n  \"experienceYears\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "6.3 Deuxième fiche : refusée",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('La fiche existe déjà (409)', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/providers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "providers"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": {{userId}},\n  \"description\": \"Doublon\",\n  \"experienceYears\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "7. Panne du Catalogue (à la main)",
+      "description": "Montre la différence entre synchrone et asynchrone.\n\n1. Lancer les dossiers 0 à 6.\n2. Dans PowerShell : docker stop catalogue-service\n3. Lancer ce dossier. La première requête peut attendre 30 secondes : c'est normal.\n4. Dans PowerShell : docker start catalogue-service, puis attendre une minute.\n\nSi le Catalogue est en marche, ces requêtes sont ignorées.",
+      "item": [
+        {
+          "name": "7.1 Synchrone : ajouter une compétence échoue",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Cette requête n'a de sens que si le Catalogue est arrêté : sinon elle est ignorée.",
+                  "pm.sendRequest(pm.variables.replaceIn('{{baseUrl}}/api/services'), (erreur, reponse) => {",
+                  "  if (!erreur && reponse.code === 200) {",
+                  "    console.log('Catalogue en marche : requête ignorée. Lancer d\\'abord « docker stop catalogue-service ».');",
+                  "    pm.execution.skipRequest();",
+                  "  }",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Le Provider ne peut pas vérifier (503)', () => pm.response.to.have.status(503));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/providers/{{providerId}}/skills",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "providers",
+                "{{providerId}}",
+                "skills"
+              ]
+            },
+            "description": "Le synchrone a besoin que l'autre service soit en marche.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"skillId\": {{badSkillId}},\n  \"experienceLevel\": \"JUNIOR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "7.2 Asynchrone : ajouter une zone fonctionne",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Cette requête n'a de sens que si le Catalogue est arrêté : sinon elle est ignorée.",
+                  "pm.sendRequest(pm.variables.replaceIn('{{baseUrl}}/api/services'), (erreur, reponse) => {",
+                  "  if (!erreur && reponse.code === 200) {",
+                  "    console.log('Catalogue en marche : requête ignorée. Lancer d\\'abord « docker stop catalogue-service ».');",
+                  "    pm.execution.skipRequest();",
+                  "  }",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Zone ajoutée malgré la panne (201)', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/providers/{{providerId}}/zones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "providers",
+                "{{providerId}}",
+                "zones"
+              ]
+            },
+            "description": "L'asynchrone n'a pas besoin du Catalogue.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"city\": \"Sousse\",\n  \"region\": \"Sousse\",\n  \"postalCode\": \"4000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "7.3 Lire le message envoyé pendant la panne",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Cette requête n'a de sens que si le Catalogue est arrêté : sinon elle est ignorée.",
+                  "pm.sendRequest(pm.variables.replaceIn('{{baseUrl}}/api/services'), (erreur, reponse) => {",
+                  "  if (!erreur && reponse.code === 200) {",
+                  "    console.log('Catalogue en marche : requête ignorée. Lancer d\\'abord « docker stop catalogue-service ».');",
+                  "    pm.execution.skipRequest();",
+                  "  }",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('RabbitMQ répond (200)', () => pm.response.to.have.status(200));",
+                  "const moi = Number(pm.variables.get('providerId'));",
+                  "const messages = pm.response.json()",
+                  "  .map((m) => ({ cle: m.routing_key, ...JSON.parse(m.payload) }))",
+                  "  .filter((m) => m.providerId === moi);",
+                  "const dernier = messages[messages.length - 1];",
+                  "console.log('Messages de la fiche ' + moi + ' :', messages.map((m) => m.eventType).join(' > '));",
+                  "console.log('Dernier message :', JSON.stringify(dernier, null, 2));",
+                  "pm.test('Le message PROVIDER_UPDATED attend dans la file', () => {",
+                  "  pm.expect(dernier, 'aucun message pour cette fiche').to.be.an('object');",
+                  "  pm.expect(dernier.eventType).to.eql('PROVIDER_UPDATED');",
+                  "  pm.expect(dernier.cle).to.eql('provider.updated');",
+                  "});",
+                  "pm.test('Il contient la zone Sousse', () => pm.expect(dernier.data.serviceZones).to.include('Sousse'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{rabbitUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{rabbitPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{rabbitUrl}}/api/queues/%2F/{{queue}}/get",
+              "host": [
+                "{{rabbitUrl}}"
+              ],
+              "path": [
+                "api",
+                "queues",
+                "%2F",
+                "{{queue}}",
+                "get"
+              ]
+            },
+            "description": "Le message est bien arrivé.\n\nLes messages sont lus puis remis dans la file : rien n'est effacé.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"count\": 1000,\n  \"ackmode\": \"ack_requeue_true\",\n  \"encoding\": \"auto\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "8. Fin : supprimer la fiche",
+      "description": "Supprime la fiche d'essai et lit le dernier événement.",
+      "item": [
+        {
+          "name": "8.1 Supprimer la fiche",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Fiche supprimée (204)', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/providers/{{providerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "providers",
+                "{{providerId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "8.2 Lire le message de la suppression",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Laisse à RabbitMQ le temps de recevoir le message.",
+                  "setTimeout(() => {}, 500);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('RabbitMQ répond (200)', () => pm.response.to.have.status(200));",
+                  "const moi = Number(pm.variables.get('providerId'));",
+                  "const messages = pm.response.json()",
+                  "  .map((m) => ({ cle: m.routing_key, ...JSON.parse(m.payload) }))",
+                  "  .filter((m) => m.providerId === moi);",
+                  "const dernier = messages[messages.length - 1];",
+                  "console.log('Messages de la fiche ' + moi + ' :', messages.map((m) => m.eventType).join(' > '));",
+                  "console.log('Dernier message :', JSON.stringify(dernier, null, 2));",
+                  "pm.test('Le message PROVIDER_DELETED attend dans la file', () => {",
+                  "  pm.expect(dernier, 'aucun message pour cette fiche').to.be.an('object');",
+                  "  pm.expect(dernier.eventType).to.eql('PROVIDER_DELETED');",
+                  "  pm.expect(dernier.cle).to.eql('provider.deleted');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{rabbitUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{rabbitPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{rabbitUrl}}/api/queues/%2F/{{queue}}/get",
+              "host": [
+                "{{rabbitUrl}}"
+              ],
+              "path": [
+                "api",
+                "queues",
+                "%2F",
+                "{{queue}}",
+                "get"
+              ]
+            },
+            "description": "Troisième type d'événement : provider.deleted.\n\nLes messages sont lus puis remis dans la file : rien n'est effacé.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"count\": 1000,\n  \"ackmode\": \"ack_requeue_true\",\n  \"encoding\": \"auto\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:9090"
+    },
+    {
+      "key": "eurekaUrl",
+      "value": "http://localhost:8761"
+    },
+    {
+      "key": "rabbitUrl",
+      "value": "http://localhost:15672"
+    },
+    {
+      "key": "rabbitUser",
+      "value": "guest"
+    },
+    {
+      "key": "rabbitPassword",
+      "value": "guest"
+    },
+    {
+      "key": "queue",
+      "value": "booking.provider.queue"
+    },
+    {
+      "key": "providerPassword",
+      "value": "Password123!"
+    },
+    {
+      "key": "unknownSkillName",
+      "value": ""
+    },
+    {
+      "key": "providerEmail",
+      "value": ""
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "userId",
+      "value": ""
+    },
+    {
+      "key": "providerId",
+      "value": ""
+    },
+    {
+      "key": "catalogSkillName",
+      "value": ""
+    },
+    {
+      "key": "skillId",
+      "value": ""
+    },
+    {
+      "key": "badSkillId",
+      "value": ""
+    }
+  ]
+}
