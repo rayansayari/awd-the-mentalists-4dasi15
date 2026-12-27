@@ -1,7 +1,9 @@
 package com.awd.monolith.user.security;
 
+import com.awd.monolith.user.service.KeycloakClientService;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Instant;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -11,29 +13,52 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
 public class SecurityConfig {
 
-    private final JwtAuthFilter jwtAuthFilter;
+    private final KeycloakJwtAuthenticationConverter jwtAuthenticationConverter;
     private final RateLimiterFilter rateLimiterFilter;
 
-    public SecurityConfig(JwtAuthFilter jwtAuthFilter, RateLimiterFilter rateLimiterFilter) {
-        this.jwtAuthFilter = jwtAuthFilter;
+    public SecurityConfig(
+            KeycloakJwtAuthenticationConverter jwtAuthenticationConverter,
+            RateLimiterFilter rateLimiterFilter
+    ) {
+        this.jwtAuthenticationConverter = jwtAuthenticationConverter;
         this.rateLimiterFilter = rateLimiterFilter;
     }
 
     @Bean
-    public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
+    public JwtDecoder jwtDecoder(
+            @Value("${spring.security.oauth2.resourceserver.jwt.jwk-set-uri}") String jwkSetUri,
+            @Value("${keycloak.introspection-enabled:true}") boolean introspectionEnabled,
+            KeycloakClientService keycloakClientService
+    ) {
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwkSetUri).build();
+        OAuth2TokenValidator<Jwt> defaultValidator = JwtValidators.createDefault();
+        if (!introspectionEnabled) {
+            decoder.setJwtValidator(defaultValidator);
+            return decoder;
+        }
+        OAuth2TokenValidator<Jwt> activeSessionValidator = jwt -> keycloakClientService.isTokenActive(jwt.getTokenValue())
+                ? OAuth2TokenValidatorResult.success()
+                : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Token session is no longer active", null));
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(defaultValidator, activeSessionValidator));
+        return decoder;
     }
 
     @Bean
@@ -55,8 +80,12 @@ public class SecurityConfig {
                         .authenticationEntryPoint(authenticationEntryPoint())
                         .accessDeniedHandler(accessDeniedHandler())
                 )
-                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
-                .addFilterAfter(rateLimiterFilter, JwtAuthFilter.class);
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .authenticationEntryPoint(authenticationEntryPoint())
+                        .accessDeniedHandler(accessDeniedHandler())
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter))
+                )
+                .addFilterAfter(rateLimiterFilter, BearerTokenAuthenticationFilter.class);
 
         return http.build();
     }

@@ -13,14 +13,15 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.access.AccessDeniedHandler;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Toutes les routes exigent un jeton JWT valide, sauf la documentation Swagger.
+ * Toutes les routes exigent un jeton JWT Keycloak valide, sauf la documentation Swagger.
  * Les droits de chaque opération sont portés par le contrôleur ({@link PaymentAccess}).
  */
 @Configuration
@@ -29,11 +30,16 @@ import java.nio.charset.StandardCharsets;
 @RequiredArgsConstructor
 public class SecurityConfig {
 
-    private final JwtAuthFilter jwtAuthFilter;
+    private final KeycloakJwtAuthenticationConverter jwtAuthenticationConverter;
     private final ObjectMapper objectMapper;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        AuthenticationEntryPoint entryPoint = (request, response, cause) ->
+                writeError(response, HttpStatus.UNAUTHORIZED, "Authentification requise");
+        AccessDeniedHandler deniedHandler = (request, response, cause) ->
+                writeError(response, HttpStatus.FORBIDDEN, "Accès refusé");
+
         return http
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -41,11 +47,12 @@ public class SecurityConfig {
                         .requestMatchers("/error", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex
-                        .authenticationEntryPoint((request, response, cause) ->
-                                writeError(response, HttpStatus.UNAUTHORIZED, "Authentification requise"))
-                        .accessDeniedHandler((request, response, cause) ->
-                                writeError(response, HttpStatus.FORBIDDEN, "Accès refusé")))
-                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                        .authenticationEntryPoint(entryPoint)
+                        .accessDeniedHandler(deniedHandler))
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .authenticationEntryPoint(entryPoint)
+                        .accessDeniedHandler(deniedHandler)
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)))
                 .build();
     }
 

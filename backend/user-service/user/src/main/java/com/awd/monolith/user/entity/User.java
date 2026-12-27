@@ -32,8 +32,11 @@ public class User {
     @Column(nullable = false, unique = true, length = 255)
     private String email;
 
-    @Column(name = "password_hash", nullable = false, length = 255)
+    @Column(name = "password_hash", length = 255)
     private String passwordHash;
+
+    @Column(name = "keycloak_id", unique = true, length = 100)
+    private String keycloakId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
@@ -65,6 +68,9 @@ public class User {
         Instant now = Instant.now();
         this.createdAt = now;
         this.updatedAt = now;
+        if (this.passwordHash == null) {
+            this.passwordHash = "KEYCLOAK_MANAGED";
+        }
     }
 
     @PreUpdate
@@ -110,6 +116,14 @@ public class User {
 
     public void setPasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;
+    }
+
+    public String getKeycloakId() {
+        return keycloakId;
+    }
+
+    public void setKeycloakId(String keycloakId) {
+        this.keycloakId = keycloakId;
     }
 
     public Role getRole() {

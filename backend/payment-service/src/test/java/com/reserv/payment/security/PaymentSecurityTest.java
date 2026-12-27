@@ -1,5 +1,10 @@
 package com.reserv.payment.security;
 
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import com.reserv.payment.controller.PaymentController;
 import com.reserv.payment.dto.BookingDto;
 import com.reserv.payment.entity.Payment;
@@ -9,23 +14,29 @@ import com.reserv.payment.repository.PaymentRepository;
 import com.reserv.payment.service.PaymentService;
 import feign.FeignException;
 import feign.Request;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
-import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.interfaces.RSAPrivateKey;
+import java.security.interfaces.RSAPublicKey;
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -46,29 +57,56 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Paiement 1 : réservation 101 du client 7.
  */
-@WebMvcTest(controllers = PaymentController.class, properties = "jwt.secret=secret-de-test-assez-long-pour-hmac-sha256")
+@WebMvcTest(controllers = PaymentController.class)
 @ContextConfiguration(classes = {PaymentController.class, GlobalExceptionHandler.class,
-        SecurityConfig.class, JwtAuthFilter.class, PaymentAccess.class})
+        SecurityConfig.class, KeycloakJwtAuthenticationConverter.class, PaymentAccess.class,
+        PaymentSecurityTest.TestJwtConfig.class})
 class PaymentSecurityTest {
 
-    private static final String SECRET = "secret-de-test-assez-long-pour-hmac-sha256";
+    private static final KeyPair KEY_PAIR = generateKeyPair();
+    private static final KeyPair OTHER_KEY_PAIR = generateKeyPair();
 
-    private static RequestPostProcessor as(long id, String role) {
-        return token(id, role, SECRET, 60_000);
+    @TestConfiguration
+    static class TestJwtConfig {
+        @Bean
+        JwtDecoder jwtDecoder() {
+            return NimbusJwtDecoder.withPublicKey((RSAPublicKey) KEY_PAIR.getPublic()).build();
+        }
     }
 
-    private static RequestPostProcessor token(long id, String role, String secret, long validityMs) {
-        String jwt = Jwts.builder()
-                .subject("user" + id + "@example.com")
-                .claim("id", id)
-                .claim("role", role)
-                .expiration(new Date(System.currentTimeMillis() + validityMs))
-                .signWith(Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8)))
-                .compact();
-        return request -> {
-            request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + jwt);
-            return request;
-        };
+    private static KeyPair generateKeyPair() {
+        try {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            return generator.generateKeyPair();
+        } catch (Exception ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    private static RequestPostProcessor as(long id, String role) {
+        return token(id, role, KEY_PAIR, 60_000);
+    }
+
+    private static RequestPostProcessor token(long id, String role, KeyPair keyPair, long validityMs) {
+        try {
+            JWTClaimsSet claims = new JWTClaimsSet.Builder()
+                    .subject("user" + id + "@example.com")
+                    .claim("id", id)
+                    .claim("role", role)
+                    .claim("realm_access", Map.of("roles", List.of(role)))
+                    .expirationTime(new Date(System.currentTimeMillis() + validityMs))
+                    .build();
+            SignedJWT signedJWT = new SignedJWT(new JWSHeader(JWSAlgorithm.RS256), claims);
+            signedJWT.sign(new RSASSASigner((RSAPrivateKey) keyPair.getPrivate()));
+            String jwt = signedJWT.serialize();
+            return request -> {
+                request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + jwt);
+                return request;
+            };
+        } catch (Exception ex) {
+            throw new IllegalStateException(ex);
+        }
     }
 
     @Autowired
@@ -99,8 +137,8 @@ class PaymentSecurityTest {
     void rejectsMissingOrInvalidToken() throws Exception {
         mvc.perform(get("/api/payments/1")).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value("Authentification requise"));
-        expect(401, get("/api/payments/1"), token(7, "CLIENT", SECRET, -1_000));
-        expect(401, get("/api/payments/1"), token(7, "ADMIN", "un-autre-secret-assez-long-pour-hmac-sha256", 60_000));
+        expect(401, get("/api/payments/1"), token(7, "CLIENT", KEY_PAIR, -65_000));
+        expect(401, get("/api/payments/1"), token(7, "ADMIN", OTHER_KEY_PAIR, 60_000));
     }
 
     @Test

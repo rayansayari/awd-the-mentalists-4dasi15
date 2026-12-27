@@ -13,23 +13,25 @@ import com.awd.provider.enums.ProviderStatus;
 import com.awd.provider.repository.InterventionZoneRepository;
 import com.awd.provider.repository.ProviderRepository;
 import com.awd.provider.repository.SkillRepository;
-import io.jsonwebtoken.Jwts;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import javax.crypto.SecretKey;
 import java.math.BigDecimal;
+import java.security.KeyPair;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -40,11 +42,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Import(ProviderSecurityIntegrationTest.TestJwtConfig.class)
 class ProviderSecurityIntegrationTest {
 
-    @DynamicPropertySource
-    static void jwtProperties(DynamicPropertyRegistry registry) {
-        registry.add("jwt.secret", () -> JwtTestSupport.TEST_SECRET_BASE64);
+    @TestConfiguration
+    static class TestJwtConfig {
+        @Bean
+        @Primary
+        JwtDecoder testJwtDecoder() {
+            return JwtTestSupport.TEST_JWT_DECODER;
+        }
     }
 
     @Autowired
@@ -113,8 +120,8 @@ class ProviderSecurityIntegrationTest {
                 .andExpect(status().isUnauthorized());
 
         // Invalid signature JWT -> 401
-        SecretKey otherKey = Jwts.SIG.HS256.key().build();
-        String forged = JwtTestSupport.tokenWithKey(otherKey, 42L, "sami@servicehub.tn", "ADMIN", 60_000L, null);
+        KeyPair otherKeyPair = JwtTestSupport.generateRsaKeyPair();
+        String forged = JwtTestSupport.tokenWithKeyPair(otherKeyPair, 42L, "sami@servicehub.tn", "ADMIN", 60_000L, null);
         mockMvc.perform(get("/api/providers/" + ownerProvider.getId())
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + forged))
                 .andExpect(status().isUnauthorized());

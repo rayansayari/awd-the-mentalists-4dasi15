@@ -1,7 +1,6 @@
 package com.awd.monolith.user.service;
 
 import com.awd.monolith.user.dto.PublicProfileResponse;
-import java.util.Collection;
 import com.awd.monolith.user.dto.UpdatePasswordRequest;
 import com.awd.monolith.user.dto.UpdateUserRequest;
 import com.awd.monolith.user.dto.UserResponse;
@@ -11,19 +10,18 @@ import com.awd.monolith.user.event.UserEventMessage;
 import com.awd.monolith.user.event.UserEventType;
 import com.awd.monolith.user.exception.ConflictException;
 import com.awd.monolith.user.exception.ResourceNotFoundException;
-import com.awd.monolith.user.exception.UnauthorizedException;
-import com.awd.monolith.user.repository.RefreshTokenRepository;
 import com.awd.monolith.user.repository.UserRepository;
+import java.util.Collection;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Service managing user CRUD, role changes, password updates, and domain event hooks.
+ * Service managing user CRUD, role changes, password updates, Keycloak synchronization,
+ * and domain event hooks.
  */
 @Service
 public class UserService {
@@ -31,19 +29,16 @@ public class UserService {
     private static final Logger log = LoggerFactory.getLogger(UserService.class);
 
     private final UserRepository userRepository;
-    private final RefreshTokenRepository refreshTokenRepository;
-    private final PasswordEncoder passwordEncoder;
+    private final KeycloakClientService keycloakClientService;
     private final ApplicationEventPublisher eventPublisher;
 
     public UserService(
             UserRepository userRepository,
-            RefreshTokenRepository refreshTokenRepository,
-            PasswordEncoder passwordEncoder,
+            KeycloakClientService keycloakClientService,
             ApplicationEventPublisher eventPublisher
     ) {
         this.userRepository = userRepository;
-        this.refreshTokenRepository = refreshTokenRepository;
-        this.passwordEncoder = passwordEncoder;
+        this.keycloakClientService = keycloakClientService;
         this.eventPublisher = eventPublisher;
     }
 
@@ -91,6 +86,14 @@ public class UserService {
         }
 
         User saved = userRepository.save(user);
+        keycloakClientService.updateUser(
+                saved.getKeycloakId(),
+                saved.getId(),
+                saved.getEmail(),
+                saved.getName(),
+                saved.getLastname(),
+                saved.getRole()
+        );
         publishEvent(UserEventType.USER_UPDATED, saved);
         return UserResponse.from(saved);
     }
@@ -98,20 +101,26 @@ public class UserService {
     @Transactional
     public void updatePassword(Long id, UpdatePasswordRequest dto) {
         User user = getUserOrThrow(id);
-        if (!passwordEncoder.matches(dto.currentPassword(), user.getPasswordHash())) {
-            throw new UnauthorizedException("Current password is incorrect");
-        }
-        user.setPasswordHash(passwordEncoder.encode(dto.newPassword()));
-        User saved = userRepository.save(user);
-        refreshTokenRepository.revokeAllByUser(saved);
-        log.info("Password updated for userId={}", saved.getId());
+        keycloakClientService.verifyCurrentPassword(user.getEmail(), dto.currentPassword());
+        keycloakClientService.updatePassword(user.getKeycloakId(), dto.newPassword());
+        log.info("Password updated in Keycloak for userId={}", user.getId());
     }
 
     @Transactional
     public UserResponse changeRole(Long id, Role role) {
         User user = getUserOrThrow(id);
+        Role previousRole = user.getRole();
         user.setRole(role);
         User saved = userRepository.save(user);
+        keycloakClientService.changeRole(
+                saved.getKeycloakId(),
+                saved.getId(),
+                saved.getEmail(),
+                saved.getName(),
+                saved.getLastname(),
+                previousRole,
+                role
+        );
         publishEvent(UserEventType.USER_UPDATED, saved);
         return UserResponse.from(saved);
     }
@@ -119,7 +128,7 @@ public class UserService {
     @Transactional
     public void delete(Long id) {
         User user = getUserOrThrow(id);
-        refreshTokenRepository.deleteAllByUser(user);
+        keycloakClientService.deleteUser(user.getKeycloakId());
         userRepository.delete(user);
         publishEvent(UserEventType.USER_DELETED, user);
     }

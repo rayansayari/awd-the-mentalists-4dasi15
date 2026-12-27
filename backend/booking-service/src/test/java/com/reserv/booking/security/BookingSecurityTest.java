@@ -1,5 +1,10 @@
 package com.reserv.booking.security;
 
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import com.reserv.booking.client.ProviderClient;
 import com.reserv.booking.client.dto.ProviderBookingInfo;
 import com.reserv.booking.controller.BookingController;
@@ -8,24 +13,31 @@ import com.reserv.booking.entity.BookingStatus;
 import com.reserv.booking.exception.GlobalExceptionHandler;
 import com.reserv.booking.repository.BookingRepository;
 import com.reserv.booking.service.BookingService;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
-import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.interfaces.RSAPrivateKey;
+import java.security.interfaces.RSAPublicKey;
 import java.time.LocalDate;
 import java.util.Date;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -43,29 +55,56 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Réservation 1 : client 7, fiche prestataire 15 (compte utilisateur 50).
  */
-@WebMvcTest(controllers = BookingController.class, properties = "jwt.secret=secret-de-test-assez-long-pour-hmac-sha256")
+@WebMvcTest(controllers = BookingController.class)
 @ContextConfiguration(classes = {BookingController.class, GlobalExceptionHandler.class,
-        SecurityConfig.class, JwtAuthFilter.class, BookingAccess.class})
+        SecurityConfig.class, KeycloakJwtAuthenticationConverter.class, BookingAccess.class,
+        BookingSecurityTest.TestJwtConfig.class})
 class BookingSecurityTest {
 
-    private static final String SECRET = "secret-de-test-assez-long-pour-hmac-sha256";
+    private static final KeyPair KEY_PAIR = generateKeyPair();
+    private static final KeyPair OTHER_KEY_PAIR = generateKeyPair();
 
-    private static RequestPostProcessor as(long id, String role) {
-        return token(id, role, SECRET, 60_000);
+    @TestConfiguration
+    static class TestJwtConfig {
+        @Bean
+        JwtDecoder jwtDecoder() {
+            return NimbusJwtDecoder.withPublicKey((RSAPublicKey) KEY_PAIR.getPublic()).build();
+        }
     }
 
-    private static RequestPostProcessor token(long id, String role, String secret, long validityMs) {
-        String jwt = Jwts.builder()
-                .subject("user" + id + "@example.com")
-                .claim("id", id)
-                .claim("role", role)
-                .expiration(new Date(System.currentTimeMillis() + validityMs))
-                .signWith(Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8)))
-                .compact();
-        return request -> {
-            request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + jwt);
-            return request;
-        };
+    private static KeyPair generateKeyPair() {
+        try {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            return generator.generateKeyPair();
+        } catch (Exception ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    private static RequestPostProcessor as(long id, String role) {
+        return token(id, role, KEY_PAIR, 60_000);
+    }
+
+    private static RequestPostProcessor token(long id, String role, KeyPair keyPair, long validityMs) {
+        try {
+            JWTClaimsSet claims = new JWTClaimsSet.Builder()
+                    .subject("user" + id + "@example.com")
+                    .claim("id", id)
+                    .claim("role", role)
+                    .claim("realm_access", Map.of("roles", List.of(role)))
+                    .expirationTime(new Date(System.currentTimeMillis() + validityMs))
+                    .build();
+            SignedJWT signedJWT = new SignedJWT(new JWSHeader(JWSAlgorithm.RS256), claims);
+            signedJWT.sign(new RSASSASigner((RSAPrivateKey) keyPair.getPrivate()));
+            String jwt = signedJWT.serialize();
+            return request -> {
+                request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + jwt);
+                return request;
+            };
+        } catch (Exception ex) {
+            throw new IllegalStateException(ex);
+        }
     }
 
     @Autowired
@@ -97,8 +136,8 @@ class BookingSecurityTest {
     void rejectsMissingOrInvalidToken() throws Exception {
         mvc.perform(get("/api/bookings/1")).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value("Authentification requise"));
-        expect(401, get("/api/bookings/1"), token(7, "CLIENT", SECRET, -1_000));
-        expect(401, get("/api/bookings/1"), token(7, "ADMIN", "un-autre-secret-assez-long-pour-hmac-sha256", 60_000));
+        expect(401, get("/api/bookings/1"), token(7, "CLIENT", KEY_PAIR, -65_000));
+        expect(401, get("/api/bookings/1"), token(7, "ADMIN", OTHER_KEY_PAIR, 60_000));
     }
 
     @Test
@@ -117,7 +156,6 @@ class BookingSecurityTest {
         expect(200, get("/api/bookings/1"), as(1, "ADMIN"));
         expect(403, get("/api/bookings/1"), as(8, "CLIENT"));
         expect(403, get("/api/bookings/1"), as(51, "PROVIDER"));
-        // Le compte 15 n'est pas le propriétaire de la fiche prestataire 15
         expect(403, get("/api/bookings/1"), as(15, "PROVIDER"));
         expect(403, patch("/api/bookings/1/cancel"), as(8, "CLIENT"));
     }

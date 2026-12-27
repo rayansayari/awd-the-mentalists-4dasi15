@@ -10,24 +10,28 @@ import com.reserv.catalogue.entity.ServiceStatus;
 import com.reserv.catalogue.repository.CategoryRepository;
 import com.reserv.catalogue.repository.ServiceRepository;
 import com.reserv.catalogue.security.Role;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.io.Decoders;
-import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.test.web.servlet.MockMvc;
 
-import javax.crypto.SecretKey;
 import java.math.BigDecimal;
-import java.util.Date;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -52,9 +56,10 @@ class CatalogueControllerIntegrationTest {
     @Autowired
     private ServiceRepository serviceRepository;
 
-    @Value("${jwt.secret}")
-    private String jwtSecret;
+    @MockBean
+    private JwtDecoder jwtDecoder;
 
+    private final Map<String, Jwt> tokens = new ConcurrentHashMap<>();
     private String adminToken;
     private String clientToken;
 
@@ -62,9 +67,18 @@ class CatalogueControllerIntegrationTest {
     void setUp() {
         serviceRepository.deleteAll();
         categoryRepository.deleteAll();
+        tokens.clear();
 
         adminToken = generateToken(1L, "admin@reserv.tn", Role.ADMIN);
         clientToken = generateToken(7L, "client@reserv.tn", Role.CLIENT);
+
+        when(jwtDecoder.decode(anyString())).thenAnswer(inv -> {
+            Jwt jwt = tokens.get(inv.getArgument(0));
+            if (jwt == null) {
+                throw new JwtException("Invalid token");
+            }
+            return jwt;
+        });
     }
 
     @Test
@@ -308,16 +322,18 @@ class CatalogueControllerIntegrationTest {
     }
 
     private String generateToken(Long userId, String email, Role role) {
-        SecretKey key = Keys.hmacShaKeyFor(Decoders.BASE64.decode(jwtSecret));
-        Date now = new Date();
-        return Jwts.builder()
+        String tokenValue = "kc-token-" + role.name().toLowerCase() + "-" + userId;
+        Jwt jwt = Jwt.withTokenValue(tokenValue)
+                .header("alg", "RS256")
                 .subject(email)
                 .claim("id", userId)
                 .claim("email", email)
                 .claim("role", role.name())
-                .issuedAt(now)
-                .expiration(new Date(now.getTime() + 900_000))
-                .signWith(key)
-                .compact();
+                .claim("realm_access", Map.of("roles", Set.of(role.name())))
+                .issuedAt(Instant.now())
+                .expiresAt(Instant.now().plusSeconds(900))
+                .build();
+        tokens.put(tokenValue, jwt);
+        return tokenValue;
     }
 }
