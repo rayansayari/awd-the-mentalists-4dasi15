@@ -2,6 +2,7 @@ package com.reserv.booking.service;
 
 import com.reserv.booking.dto.BookingCreateRequest;
 import com.reserv.booking.dto.BookingResponse;
+import com.reserv.booking.dto.BookingUpdateRequest;
 import com.reserv.booking.entity.Booking;
 import com.reserv.booking.entity.BookingStatus;
 import com.reserv.booking.event.BookingEventPublisher;
@@ -108,6 +109,21 @@ class BookingServiceTest {
     }
 
     @Test
+    @DisplayName("Changer de prestation après confirmation est refusé (le prix payé ne correspondrait plus)")
+    void cannotChangeServiceOnceConfirmed() {
+        sampleBooking.setStatus(BookingStatus.CONFIRMED);
+        when(bookingRepository.findById(1L)).thenReturn(Optional.of(sampleBooking));
+        BookingUpdateRequest request = BookingUpdateRequest.builder()
+                .serviceId(31L)
+                .bookingDate(sampleBooking.getBookingDate())
+                .startTime(sampleBooking.getStartTime())
+                .endTime(sampleBooking.getEndTime())
+                .build();
+
+        assertThrows(BookingConflictException.class, () -> bookingService.updateBooking(1L, request));
+    }
+
+    @Test
     @DisplayName("Annulation avec succès et publication d'événement")
     void testCancelBookingSuccess() {
         when(bookingRepository.findById(1L)).thenReturn(Optional.of(sampleBooking));
@@ -164,5 +180,27 @@ class BookingServiceTest {
 
         assertEquals(BookingStatus.COMPLETED, response.getStatus());
         verify(eventPublisher).publishBookingCompleted(sampleBooking);
+    }
+
+    @Test
+    @DisplayName("La réservation garde le nom du prestataire et de la prestation")
+    void testCreateBookingStoresNames() {
+        BookingCreateRequest request = BookingCreateRequest.builder()
+                .clientId(10L)
+                .providerId(20L)
+                .serviceId(30L)
+                .bookingDate(LocalDate.now().plusDays(2))
+                .startTime(LocalTime.of(10, 0))
+                .endTime(LocalTime.of(11, 0))
+                .build();
+        when(externalValidator.validateAndResolvePriceForCreate(request)).thenReturn(new BigDecimal("50.000"));
+        when(externalValidator.findProviderName(20L)).thenReturn(Optional.of("Sami Trabelsi"));
+        when(externalValidator.findServiceName(30L)).thenReturn(Optional.of("Plomberie"));
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        BookingResponse response = bookingService.createBooking(request);
+
+        assertEquals("Sami Trabelsi", response.getProviderName());
+        assertEquals("Plomberie", response.getServiceName());
     }
 }

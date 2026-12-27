@@ -1,0 +1,55 @@
+<app-page-header title="Vue d'ensemble">
+  <button type="button" class="btn btn-quiet" [disabled]="data.loading()" (click)="data.load()"><app-icon name="refresh" [size]="17" />Actualiser</button>
+</app-page-header>
+
+@if (view(); as view) {
+  <div class="stack">
+    @if (view.down.length) {
+      <p class="notice" data-tone="warn"><app-icon name="alert" />Ces données ne répondent pas pour le moment : {{ view.down.join(', ') }}.</p>
+    }
+    <div class="grid-tiles">
+      <app-stat icon="users" label="Utilisateurs" [value]="view.users" [hint]="view.clients" link="/admin/utilisateurs" />
+      <app-stat icon="briefcase" label="Prestataires actifs" [value]="view.active" [hint]="view.pending.length + ' à activer'" link="/admin/prestataires" />
+      <app-stat icon="calendar" label="Réservations" [value]="view.bookings" [hint]="view.waiting" link="/admin/reservations" />
+      <app-stat icon="wallet" label="Paiements acceptés" [value]="view.income" [hint]="view.failed" link="/admin/paiements" />
+    </div>
+    <div class="grid-2 even">
+      <app-chart title="Paiements acceptés par mois" unit="Montant" [points]="view.incomeByMonth" [format]="money" emptyText="Aucun paiement accepté sur les six derniers mois." />
+      <app-chart title="Réservations par statut" kind="bars" unit="Réservations" [points]="view.byStatus" emptyText="Aucune réservation pour le moment." />
+    </div>
+    @if (view.pending.length) {
+      <section class="card">
+        <h2>Fiches à activer</h2>
+        <ul class="list">
+          @for (provider of view.pending.slice(0, 5); track provider.id) {
+            <li class="line">
+              <div><strong>{{ fullName(provider) }}</strong><br /><span class="muted">{{ provider.email }}</span></div>
+              <a class="btn btn-quiet btn-small" [routerLink]="['/admin/prestataires', provider.id]">Vérifier la fiche</a>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+    <div class="grid-2 even">
+      <section class="card">
+        <h2>Dernières réservations</h2>
+        <ul class="list">
+          @for (booking of view.latest; track booking.id) {
+            <li class="line">
+              <div>
+                <a class="strong" [routerLink]="['/admin/reservations', booking.id]">{{ serviceName(booking) }}</a><br />
+                <span class="muted">{{ booking.bookingDate | day }} à {{ booking.startTime | hour }}, {{ booking.totalPrice | money }}</span>
+              </div>
+              <app-status kind="booking" [value]="booking.status" />
+            </li>
+          } @empty {
+            <li class="muted">Aucune réservation pour le moment.</li>
+          }
+        </ul>
+      </section>
+      <app-chart title="Services les plus réservés" kind="bars" unit="Réservations" [points]="view.byService" emptyText="Aucune réservation pour le moment." />
+    </div>
+  </div>
+} @else {
+  <div class="stack"><app-skeleton kind="tiles" /><app-skeleton kind="block" /></div>
+}

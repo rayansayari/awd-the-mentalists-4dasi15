@@ -1,0 +1,16 @@
+.price {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  span {
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  input {
+    inline-size: 6.5rem;
+  }
+}
+.count {
+  margin-block: 1.1rem 0.8rem;
+  color: var(--ink-2);
+}

@@ -11,6 +11,23 @@ spring:
       ddl-auto: create-drop
     show-sql: false
     open-in-view: false
+  rabbitmq:
+    listener:
+      simple:
+        auto-startup: false
+
+jwt:
+  secret: Y2hhbmdlLXRoaXMtc2VjcmV0LWtleS1pbi1wcm9kdWN0aW9uLWF0LWxlYXN0LTMyLWJ5dGVz
+
+app:
+  rabbitmq:
+    exchange: awd.events
+    user-events-exchange: user.events.exchange
+    events-queue: notification.events.queue
+    user-events-queue: notification.user-events.queue
+    dead-letter-queue: notification.events.dlq
+  services:
+    provider-url: http://localhost:1
 
 eureka:
   client:

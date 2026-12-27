@@ -1,0 +1,112 @@
+<app-page-header [title]="title">
+  @if (role === 'CLIENT') {
+    <a class="btn" routerLink="/client/catalogue"><app-icon name="plus" />Nouvelle réservation</a>
+  }
+</app-page-header>
+
+@if (role === 'PROVIDER') {
+  <app-provider-gate><ng-container [ngTemplateOutlet]="content" /></app-provider-gate>
+} @else {
+  <ng-container [ngTemplateOutlet]="content" />
+}
+
+<ng-template #content>
+  @if (data.error(); as error) {
+    <app-error [error]="error" (retry)="data.load()" />
+  } @else if (data.data()) {
+    <div class="toolbar">
+      <div class="segments" role="group" aria-label="Statut">
+        @for (item of tabs; track item.label) {
+          <button type="button" [attr.aria-pressed]="tab() === item.value" (click)="tab.set(item.value)">
+            {{ item.label }} <span>{{ counts().get(item.value) ?? 0 }}</span>
+          </button>
+        }
+      </div>
+      <label class="search">
+        <span class="sr-only">Rechercher une réservation</span>
+        <app-icon name="search" />
+        <input type="search" placeholder="Service, nom ou numéro" [value]="query()" (input)="query.set($any($event.target).value)" />
+      </label>
+    </div>
+
+    @if (visible().length) {
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th scope="col">Service</th>
+              <th scope="col">Date</th>
+              @if (role !== 'PROVIDER') {
+                <th scope="col">Prestataire</th>
+              }
+              @if (role !== 'CLIENT') {
+                <th scope="col">Client</th>
+              }
+              <th scope="col" class="end">Prix</th>
+              <th scope="col">Statut</th>
+              <th scope="col"><span class="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of visible(); track row.booking.id) {
+              <tr>
+                <td>
+                  <a class="strong" [routerLink]="[root + '/reservations', row.booking.id]">{{ row.service }}</a>
+                </td>
+                <td data-label="Date" class="num">
+                  <span>{{ row.booking.bookingDate | day }}, {{ row.booking.startTime | hour }}</span>
+                </td>
+                @if (role !== 'PROVIDER') {
+                  <td data-label="Prestataire">{{ row.provider }}</td>
+                }
+                @if (role !== 'CLIENT') {
+                  <td data-label="Client">{{ row.client }}</td>
+                }
+                <td data-label="Prix" class="end num">{{ row.booking.totalPrice | money }}</td>
+                <td data-label="Statut"><app-status kind="booking" [value]="row.booking.status" /></td>
+                <td>
+                  <div class="row-actions">
+                    @if (payable(row.booking)) {
+                      <a class="btn btn-small" [routerLink]="['/client/reservations', row.booking.id, 'payer']">Payer</a>
+                    }
+                    @if (acceptable(row.booking)) {
+                      <button
+                        type="button"
+                        class="btn btn-small"
+                        [disabled]="busyId() === row.booking.id"
+                        (click)="act('accept', row.booking)"
+                      >
+                        Accepter
+                      </button>
+                    }
+                    @if (refusable(row.booking)) {
+                      <button
+                        type="button"
+                        class="btn btn-quiet btn-small"
+                        [disabled]="busyId() === row.booking.id"
+                        (click)="act('refuse', row.booking)"
+                      >
+                        Refuser
+                      </button>
+                    }
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <app-pager [total]="results().length" [(page)]="page" />
+    } @else if (counts().get(null)) {
+      <app-empty icon="search" title="Aucune réservation ne correspond" text="Changez le statut ou la recherche." />
+    } @else if (role === 'CLIENT') {
+      <app-empty icon="calendar" title="Vous n'avez pas encore réservé" text="Choisissez un service pour commencer.">
+        <a class="btn" routerLink="/client/catalogue">Voir le catalogue</a>
+      </app-empty>
+    } @else {
+      <app-empty icon="calendar" title="Aucune réservation" text="Les demandes des clients arriveront ici." />
+    }
+  } @else {
+    <app-skeleton [count]="6" />
+  }
+</ng-template>

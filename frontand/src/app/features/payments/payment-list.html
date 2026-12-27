@@ -1,0 +1,62 @@
+<app-page-header [title]="isAdmin ? 'Paiements' : 'Mes paiements'" />
+
+@if (data.error(); as error) {
+  <app-error [error]="error" (retry)="data.load()" />
+} @else if (data.data()) {
+  @if (counts().get(null)) {
+    <div class="toolbar">
+      <div class="segments" role="group" aria-label="Statut">
+        @for (item of tabs; track item.label) {
+          <button type="button" [attr.aria-pressed]="tab() === item.value" (click)="tab.set(item.value)">
+            {{ item.label }} <span>{{ counts().get(item.value) ?? 0 }}</span>
+          </button>
+        }
+      </div>
+    </div>
+  }
+  @if (visible().length) {
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th scope="col">Paiement</th>
+            @if (isAdmin) {
+              <th scope="col">Client</th>
+            }
+            <th scope="col">Date</th>
+            <th scope="col">Moyen</th>
+            <th scope="col" class="end">Montant</th>
+            <th scope="col">Statut</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of visible(); track row.payment.id) {
+            <tr>
+              <td>
+                <a class="strong" [routerLink]="[root + '/paiements', row.payment.id]">{{ row.service }}</a>
+              </td>
+              @if (isAdmin) {
+                <td data-label="Client">{{ row.client }}</td>
+              }
+              <td data-label="Date" class="num">{{ row.payment.createdAt | day: 'moment' }}</td>
+              <td data-label="Moyen">{{ methods[row.payment.method] }}</td>
+              <td data-label="Montant" class="end num">{{ row.payment.amount | money: row.payment.currency }}</td>
+              <td data-label="Statut"><app-status kind="payment" [value]="row.payment.status" /></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <app-pager [total]="results().length" [(page)]="page" />
+  } @else if (counts().get(null)) {
+    <app-empty icon="search" title="Aucun paiement avec ce statut" />
+  } @else {
+    <app-empty
+      icon="credit-card"
+      title="Aucun paiement"
+      [text]="isAdmin ? 'Les paiements des clients arriveront ici.' : 'Vos paiements et vos factures arriveront ici.'"
+    />
+  }
+} @else {
+  <app-skeleton [count]="6" />
+}

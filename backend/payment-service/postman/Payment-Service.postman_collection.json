@@ -1,13 +1,17 @@
 {
   "info": {
     "name": "RE'SERV - Payment Service",
-    "description": "Tests du Payment Service (port 8085). À lancer dans l'ordre, base payment_db vide.",
+    "description": "Tests du Payment Service (port 8085). À lancer dans l'ordre, base payment_db vide. Renseigner adminToken avec un JWT ADMIN émis par le User Service. Le montant doit être égal au prix de la réservation.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     {
       "key": "baseUrl",
       "value": "http://localhost:8085"
+    },
+    {
+      "key": "adminToken",
+      "value": ""
     }
   ],
   "item": [
@@ -683,5 +687,15 @@
         }
       }
     }
-  ]
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{adminToken}}",
+        "type": "string"
+      }
+    ]
+  }
 }

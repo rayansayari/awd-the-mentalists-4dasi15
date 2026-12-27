@@ -1,5 +1,7 @@
 package com.awd.provider.service;
 
+import java.util.Map;
+import com.awd.provider.client.UserPublicProfile;
 import com.awd.provider.client.UserClient;
 import com.awd.provider.client.UserInfo;
 import com.awd.provider.dto.AvailabilityResponse;
@@ -176,19 +178,37 @@ public class ProviderService {
     /** Profil public sans donnees sensibles (destine notamment au Review Service). */
     @Transactional(readOnly = true)
     public ProviderPublicProfileResponse getPublicProfile(Long id) {
-        Provider p = findOrThrow(id);
-        UserInfo user = userClient.findByIdQuietly(p.getUserId()).orElse(null);
-        List<String> skillNames = providerSkillRepository.findByProviderId(id).stream()
+        return toPublicProfiles(List.of(findOrThrow(id))).get(0);
+    }
+
+    /** Annuaire public : uniquement les prestataires ACTIVE, sans email ni autre donnee privee. */
+    @Transactional(readOnly = true)
+    public List<ProviderPublicProfileResponse> getPublicProviders() {
+        return toPublicProfiles(providerRepository.findByStatusOrderByIdAsc(ProviderStatus.ACTIVE));
+    }
+
+    private List<ProviderPublicProfileResponse> toPublicProfiles(List<Provider> providers) {
+        Map<Long, UserPublicProfile> identities = userClient.findPublicProfilesQuietly(
+                providers.stream().map(Provider::getUserId).toList());
+        return providers.stream()
+                .map(p -> toPublicProfile(p, identities.get(p.getUserId())))
+                .toList();
+    }
+
+    private ProviderPublicProfileResponse toPublicProfile(Provider p, UserPublicProfile identity) {
+        List<String> skillNames = providerSkillRepository.findByProviderId(p.getId()).stream()
                 .map(ps -> ps.getSkill().getName())
                 .toList();
-        List<String> zoneCities = zoneRepository.findByProviderId(id).stream()
+        List<String> zoneCities = zoneRepository.findByProviderId(p.getId()).stream()
                 .map(InterventionZone::getCity)
                 .distinct()
                 .toList();
         return new ProviderPublicProfileResponse(
                 p.getId(),
                 p.getUserId(),
-                resolveProfessionalName(p, user),
+                identity == null
+                        ? resolveProfessionalName(p, null, null)
+                        : resolveProfessionalName(p, identity.name(), identity.lastname()),
                 p.getDescription(),
                 p.getExperienceYears(),
                 p.getStatus(),
@@ -198,17 +218,18 @@ public class ProviderService {
     }
 
     private String resolveProfessionalName(Provider p, UserInfo user) {
-        if (user != null) {
-            String fullName = Stream.of(user.name(), user.lastname())
-                    .filter(Objects::nonNull)
-                    .map(String::trim)
-                    .filter(s -> !s.isEmpty())
-                    .collect(Collectors.joining(" "));
-            if (!fullName.isEmpty()) {
-                return fullName;
-            }
-        }
-        return "Provider #" + p.getId();
+        return user == null
+                ? resolveProfessionalName(p, null, null)
+                : resolveProfessionalName(p, user.name(), user.lastname());
+    }
+
+    private String resolveProfessionalName(Provider p, String name, String lastname) {
+        String fullName = Stream.of(name, lastname)
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .collect(Collectors.joining(" "));
+        return fullName.isEmpty() ? "Provider #" + p.getId() : fullName;
     }
 
     /** updateProfile() : description et experience uniquement. */

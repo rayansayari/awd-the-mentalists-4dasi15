@@ -1,5 +1,6 @@
 package com.awd.monolith.user.repository;
 
+import java.util.Collection;
 import com.awd.monolith.user.entity.Role;
 import com.awd.monolith.user.entity.User;
 import java.util.List;
@@ -13,4 +14,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
     boolean existsByEmail(String email);
 
     List<User> findByRole(Role role);
+
+    List<User> findByIdInAndRole(Collection<Long> ids, Role role);
 }

@@ -175,4 +175,28 @@ class UserControllerIntegrationTest {
                         .content(objectMapper.writeValueAsString(new LoginRequest("client1@example.com", "NewStrongPass1!"))))
                 .andExpect(status().isOk());
     }
+
+    @Test
+    void publicProfilesExposeOnlyTheNameOfProviders() throws Exception {
+        User provider = userRepository.save(new User(
+                "Sami", "Trabelsi", "sami@example.com", passwordEncoder.encode("Password123!"), Role.PROVIDER, null));
+        String ids = provider.getId() + "," + otherUser.getId() + "," + adminUser.getId() + ",999999";
+
+        mockMvc.perform(get("/api/v1/users/public-profiles").param("ids", ids))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/v1/users/public-profiles").param("ids", ids)
+                        .header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].length()").value(3))
+                .andExpect(jsonPath("$[0].id").value(provider.getId()))
+                .andExpect(jsonPath("$[0].name").value("Sami"))
+                .andExpect(jsonPath("$[0].lastname").value("Trabelsi"));
+
+        // The full account stays private
+        mockMvc.perform(get("/api/v1/users/{id}", provider.getId())
+                        .header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isForbidden());
+    }
 }

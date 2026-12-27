@@ -1,0 +1,39 @@
+<section class="card">
+  <h1>Se connecter</h1>
+  @if (retour()) {
+    <p class="muted">Connectez-vous pour continuer.</p>
+  }
+  <form class="form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    @if (error(); as failure) {
+      <p class="form-error" role="alert">{{ failure.message }}</p>
+    }
+    <div class="field">
+      <label for="email">E-mail</label>
+      <input id="email" type="email" formControlName="email" autocomplete="email" />
+      <app-field-error [control]="form.controls.email" />
+    </div>
+    <div class="field">
+      <label for="password">Mot de passe</label>
+      <div class="secret">
+        <input
+          id="password"
+          [type]="showPassword() ? 'text' : 'password'"
+          formControlName="password"
+          autocomplete="current-password"
+        />
+        <button
+          type="button"
+          class="icon-btn"
+          [attr.aria-label]="showPassword() ? 'Masquer le mot de passe' : 'Afficher le mot de passe'"
+          (click)="showPassword.set(!showPassword())"
+        >
+          <app-icon [name]="showPassword() ? 'eye-off' : 'eye'" />
+        </button>
+      </div>
+      <app-field-error [control]="form.controls.password" />
+    </div>
+    <label class="check"><input type="checkbox" formControlName="remember" />Rester connecté sur cet appareil</label>
+    <button type="submit" class="btn" [disabled]="busy()">{{ busy() ? 'Connexion…' : 'Se connecter' }}</button>
+  </form>
+  <p class="switch">Pas encore de compte ? <a routerLink="/inscription">Créer un compte</a></p>
+</section>

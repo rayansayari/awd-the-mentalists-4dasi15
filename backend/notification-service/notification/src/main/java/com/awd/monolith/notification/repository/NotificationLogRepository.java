@@ -11,4 +11,6 @@ import java.util.List;
 public interface NotificationLogRepository extends JpaRepository<NotificationLog, Long> {
 
     List<NotificationLog> findByNotificationIdOrderByAttemptedAtDesc(Long notificationId);
+
+    void deleteByNotificationId(Long notificationId);
 }

@@ -16,14 +16,17 @@ public class BookingClientFallbackFactory implements FallbackFactory<BookingClie
 
     @Override
     public BookingClient create(Throwable cause) {
-        return id -> {
-            // Erreurs métier ou format illisible : on les laisse remonter (404 / 502)
+        return (authorization, id) -> {
+            // Erreurs métier ou format illisible : on les laisse remonter (401 / 403 / 404 / 502)
             for (Throwable t = cause; t != null; t = t.getCause()) {
                 if (t instanceof RemoteResourceNotFoundException rn) {
                     throw rn;
                 }
                 if (t instanceof FeignException.NotFound nf) {
                     throw nf;
+                }
+                if (t instanceof FeignException.Unauthorized || t instanceof FeignException.Forbidden) {
+                    throw (FeignException) t;
                 }
                 if (t instanceof DecodeException de) {
                     throw de;

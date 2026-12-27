@@ -1,15 +1,19 @@
 package com.awd.monolith.notification.controller;
 
+import com.awd.monolith.notification.config.SecurityConfig;
 import com.awd.monolith.notification.dto.NotificationResponse;
 import com.awd.monolith.notification.dto.SendNotificationRequest;
 import com.awd.monolith.notification.entity.NotificationStatus;
 import com.awd.monolith.notification.entity.NotificationType;
 import com.awd.monolith.notification.exception.ResourceNotFoundException;
+import com.awd.monolith.notification.security.JwtAuthFilter;
 import com.awd.monolith.notification.service.NotificationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -27,6 +31,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(NotificationController.class)
+@Import({SecurityConfig.class, JwtAuthFilter.class})
+@WithMockUser(roles = "ADMIN")
 class NotificationControllerTest {
 
     @Autowired

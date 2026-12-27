@@ -1,0 +1,69 @@
+h2 {
+  font-size: 1.25rem;
+}
+aside h2 {
+  margin-block-end: 1rem;
+}
+.methods {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0.7rem;
+}
+label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+  &:hover {
+    border-color: var(--primary);
+  }
+  &:has(:checked) {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+    box-shadow: inset 0 0 0 1px var(--primary);
+  }
+  &:has(:focus-visible) {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+.pay {
+  min-block-size: 3.1rem;
+  font-size: 1.05rem;
+}
+.result {
+  display: grid;
+  justify-items: start;
+  gap: 0.8rem;
+  animation: pop 0.35s ease-out;
+}
+.wait {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  app-icon {
+    animation: spin 1.1s linear infinite;
+  }
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-block-start: 0.5rem;
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}

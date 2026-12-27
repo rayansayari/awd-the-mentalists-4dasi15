@@ -87,7 +87,7 @@ user-service:
   url: ${USER_SERVICE_URL:http://localhost:8081}
 
 service-catalog:
-  url: ${SERVICE_CATALOG_URL:http://localhost:8092}
+  url: ${SERVICE_CATALOG_URL:http://localhost:8082}
 
 eureka:
   client:

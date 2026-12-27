@@ -16,6 +16,33 @@ spring:
         dialect: org.hibernate.dialect.MySQLDialect
     show-sql: ${JPA_SHOW_SQL:false}
     open-in-view: false
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-retries: 3
+          initial-interval: 1s
+          multiplier: 2
+
+# Must be the same secret as the User Service
+jwt:
+  secret: ${JWT_SECRET:Y2hhbmdlLXRoaXMtc2VjcmV0LWtleS1pbi1wcm9kdWN0aW9uLWF0LWxlYXN0LTMyLWJ5dGVz}
+
+app:
+  rabbitmq:
+    exchange: ${AWD_EVENTS_EXCHANGE:awd.events}
+    user-events-exchange: ${USER_EVENTS_EXCHANGE:user.events.exchange}
+    events-queue: ${NOTIFICATION_EVENTS_QUEUE:notification.events.queue}
+    user-events-queue: ${NOTIFICATION_USER_EVENTS_QUEUE:notification.user-events.queue}
+    dead-letter-queue: ${NOTIFICATION_DLQ:notification.events.dlq}
+  services:
+    provider-url: ${PROVIDER_SERVICE_URL:http://localhost:8083}
 
 
 server:

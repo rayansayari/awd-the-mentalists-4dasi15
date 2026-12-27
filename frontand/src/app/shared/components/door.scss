@@ -1,0 +1,78 @@
+:host {
+  display: block;
+}
+.arch {
+  position: relative;
+  padding: 1rem 1rem 0;
+  border-radius: 50% 50% 0 0 / 11.5rem 11.5rem 0 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-block-end: 0;
+  perspective: 1100px;
+}
+.inside {
+  position: relative;
+  display: grid;
+  align-content: end;
+  min-block-size: 28rem;
+  padding: 8.5rem 1.5rem 1.75rem;
+  border-radius: 50% 50% 0 0 / 11rem 11rem 0 0;
+  background: linear-gradient(var(--primary-soft), var(--surface) 75%);
+  overflow: hidden;
+}
+.leaf {
+  position: absolute;
+  inset-block: 1rem 0;
+  inline-size: calc(50% - 1rem);
+  background:
+    radial-gradient(circle, rgb(255 255 255 / 0.55) 2.2px, transparent 2.8px) center / 1.5rem 1.5rem,
+    var(--door-client);
+  backface-visibility: hidden;
+  // Ouverte par défaut : sans animation, le contenu reste visible.
+  visibility: hidden;
+  animation: 1.5s cubic-bezier(0.65, 0, 0.25, 1) 0.35s backwards;
+}
+.left {
+  inset-inline-start: 1rem;
+  border-radius: 100% 0 0 0 / 11rem 0 0 0;
+  transform-origin: left center;
+  animation-name: open-left;
+}
+.right {
+  inset-inline-end: 1rem;
+  border-radius: 0 100% 0 0 / 0 11rem 0 0;
+  transform-origin: right center;
+  animation-name: open-right;
+}
+i {
+  position: absolute;
+  inset-block-start: 58%;
+  inline-size: 1.6rem;
+  block-size: 1.6rem;
+  border: 4px solid #d9a441;
+  border-radius: 50%;
+}
+.left i {
+  inset-inline-end: 0.8rem;
+}
+.right i {
+  inset-inline-start: 0.8rem;
+}
+@keyframes open-left {
+  from {
+    visibility: visible;
+  }
+  to {
+    visibility: visible;
+    transform: rotateY(-108deg);
+  }
+}
+@keyframes open-right {
+  from {
+    visibility: visible;
+  }
+  to {
+    visibility: visible;
+    transform: rotateY(108deg);
+  }
+}

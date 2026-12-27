@@ -1,0 +1,73 @@
+<app-page-header title="Catalogue" text="Le prix affiché est celui que vous paierez." />
+
+@if (catalogue.error(); as error) {
+  <app-error [error]="error" (retry)="catalogue.load()" />
+} @else if (catalogue.data(); as data) {
+  <div class="toolbar">
+    <label class="search">
+      <span class="sr-only">Rechercher un service</span>
+      <app-icon name="search" />
+      <input
+        type="search"
+        placeholder="Rechercher un service"
+        [value]="recherche() ?? ''"
+        (input)="set({ recherche: $any($event.target).value || null })"
+      />
+    </label>
+    <label class="price">
+      <span>Prix maximum</span>
+      <input
+        type="number"
+        min="0"
+        step="10"
+        inputmode="decimal"
+        placeholder="DT"
+        [value]="prixMax() ?? ''"
+        (input)="set({ prixMax: $any($event.target).value || null })"
+      />
+    </label>
+    <label>
+      <span class="sr-only">Trier</span>
+      <select [value]="sort()" (change)="set({ tri: $any($event.target).value })">
+        <option value="nom">Par nom</option>
+        <option value="prix">Du moins cher au plus cher</option>
+        <option value="prix-desc">Du plus cher au moins cher</option>
+        <option value="duree">Du plus court au plus long</option>
+      </select>
+    </label>
+  </div>
+  @if (data.categories.length) {
+    <div class="segments" role="group" aria-label="Catégories">
+      <button type="button" [attr.aria-pressed]="!categorie()" (click)="set({ categorie: null })">Toutes</button>
+      @for (category of data.categories; track category.id) {
+        <button
+          type="button"
+          [attr.aria-pressed]="categorie() === '' + category.id"
+          (click)="set({ categorie: '' + category.id })"
+        >
+          {{ category.name }}
+        </button>
+      }
+    </div>
+  }
+  <p class="count" aria-live="polite">
+    {{ results().length }} {{ results().length > 1 ? 'services' : 'service' }}
+  </p>
+
+  @if (visible().length) {
+    <div class="grid-cards">
+      @for (service of visible(); track service.id) {
+        <app-service-card [service]="service" [category]="nameOf(data.categories, service.categoryId)" [base]="base" />
+      }
+    </div>
+    <app-pager [total]="results().length" [size]="pageSize" [(page)]="page" />
+  } @else if (filtered()) {
+    <app-empty icon="search" title="Aucun service ne correspond" text="Essayez un autre mot ou un prix plus élevé.">
+      <button type="button" class="btn btn-quiet" (click)="reset()">Effacer les filtres</button>
+    </app-empty>
+  } @else {
+    <app-empty icon="wrench" title="Le catalogue est vide" text="Aucun service n'est proposé pour le moment." />
+  }
+} @else {
+  <app-skeleton kind="cards" [count]="8" />
+}

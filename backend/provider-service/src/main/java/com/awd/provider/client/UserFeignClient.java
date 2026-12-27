@@ -1,5 +1,7 @@
 package com.awd.provider.client;
 
+import java.util.List;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -13,4 +15,7 @@ public interface UserFeignClient {
 
     @GetMapping("/api/v1/users/{id}")
     UserInfo getUserById(@PathVariable("id") Long id);
+
+    @GetMapping("/api/v1/users/public-profiles")
+    List<UserPublicProfile> getPublicProfiles(@RequestParam("ids") List<Long> ids);
 }

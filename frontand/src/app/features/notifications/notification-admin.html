@@ -1,0 +1,97 @@
+<app-page-header title="Envois" text="Les notifications envoyées à tous les utilisateurs.">
+  <button type="button" class="btn" [disabled]="!data.data()" (click)="compose()"><app-icon name="send" />Écrire un message</button>
+</app-page-header>
+
+@if (data.error(); as error) {
+  <app-error [error]="error" (retry)="data.load()" />
+} @else if (data.data(); as content) {
+  @if (content.list.length) {
+    <div class="toolbar">
+      <label class="search">
+        <span class="sr-only">Rechercher une notification</span>
+        <app-icon name="search" />
+        <input type="search" placeholder="Titre, message ou destinataire" [value]="query()" (input)="search($any($event.target).value)" />
+      </label>
+    </div>
+  }
+  @if (visible().length) {
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th scope="col">Message</th>
+            <th scope="col">Destinataire</th>
+            <th scope="col">Date</th>
+            <th scope="col">Statut</th>
+            <th scope="col"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of visible(); track item.id) {
+            <tr>
+              <td>
+                <div><strong class="strong">{{ item.title }}</strong><br /><span class="muted small">{{ item.message }}</span></div>
+              </td>
+              <td data-label="Destinataire">{{ nameOf(item.userId) }}</td>
+              <td data-label="Date" class="num">{{ item.createdAt | day: 'moment' }}</td>
+              <td data-label="Statut"><app-status kind="notification" [value]="item.status" /></td>
+              <td>
+                <div class="row-actions">
+                  <button type="button" class="icon-btn icon-danger" aria-label="Supprimer cette notification" title="Supprimer" (click)="remove(item)">
+                    <app-icon name="trash" />
+                  </button>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <app-pager [total]="results().length" [(page)]="page" />
+  } @else {
+    <app-empty icon="send" [title]="content.list.length ? 'Aucune notification ne correspond' : 'Aucun envoi pour le moment'" />
+  }
+} @else {
+  <app-skeleton [count]="6" />
+}
+
+@if (composing()) {
+  <app-modal title="Écrire un message" (closed)="composing.set(false)">
+    <form class="form" [formGroup]="form" (ngSubmit)="send()">
+      @if (error(); as failure) {
+        <p class="form-error" role="alert">{{ failure.message }}</p>
+      }
+      <label class="field">
+        <span>Destinataire</span>
+        <select formControlName="userId">
+          <option value="" disabled>Choisir un utilisateur</option>
+          @for (user of data.data()?.users; track user.id) {
+            <option [value]="user.id">{{ user.name }} {{ user.lastname }} ({{ user.email }})</option>
+          }
+        </select>
+        <app-field-error [control]="form.controls.userId" />
+      </label>
+      <label class="field">
+        <span>Titre</span>
+        <input formControlName="title" maxlength="255" />
+        <app-field-error [control]="form.controls.title" />
+      </label>
+      <label class="field">
+        <span>Message</span>
+        <textarea rows="4" formControlName="message"></textarea>
+        <app-field-error [control]="form.controls.message" />
+      </label>
+      <label class="field">
+        <span>Type</span>
+        <select formControlName="type">
+          <option value="SYSTEM">Dans l'application</option>
+          <option value="EMAIL">E-mail</option>
+        </select>
+      </label>
+      <div class="form-actions">
+        <button type="button" class="btn btn-quiet" (click)="composing.set(false)">Abandonner</button>
+        <button type="submit" class="btn" [disabled]="busy()">{{ busy() ? 'Envoi…' : 'Envoyer' }}</button>
+      </div>
+    </form>
+  </app-modal>
+}

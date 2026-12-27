@@ -159,6 +159,7 @@ services:
     env_file:
       - ./.env
     environment:
+      TZ: ${APP_TIMEZONE:-Africa/Tunis}
       SPRING_PROFILES_ACTIVE: integration
 
       DB_URL: jdbc:mysql://mysql:3306/provider_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
@@ -197,6 +198,7 @@ services:
     env_file:
       - ./.env
     environment:
+      TZ: ${APP_TIMEZONE:-Africa/Tunis}
       SPRING_PROFILES_ACTIVE: integration
 
       DB_URL: jdbc:mariadb://mariadb:3306/catalogue_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false
@@ -217,7 +219,8 @@ services:
       EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka-server:8761/eureka/
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
     ports:
-      - "8082:8082"
+      # Port 8082 deja pris sur votre PC ? Ajoutez CATALOGUE_HOST_PORT=8092 dans .env (la Gateway ne change pas)
+      - "${CATALOGUE_HOST_PORT:-8082}:8082"
 
   # ==========================================
   # REVIEW SERVICE
@@ -236,6 +239,7 @@ services:
       rabbitmq:
         condition: service_healthy
     environment:
+      TZ: ${APP_TIMEZONE:-Africa/Tunis}
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/review_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
@@ -268,14 +272,12 @@ services:
       rabbitmq:
         condition: service_healthy
     environment:
-      DB_HOST: mariadb
-      DB_PORT: 3306
-      DB_NAME: payment_db
+      TZ: ${APP_TIMEZONE:-Africa/Tunis}
+      SPRING_DATASOURCE_URL: jdbc:mariadb://mysql:3306/payment_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false
       DB_USERNAME: root
       DB_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
-      SPRING_DATASOURCE_URL: jdbc:mariadb://mariadb:3306/payment_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false
-      SPRING_DATASOURCE_USERNAME: root
-      SPRING_DATASOURCE_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
+      SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT: org.hibernate.dialect.MySQLDialect
+      JWT_SECRET: ${JWT_SECRET}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
@@ -304,7 +306,9 @@ services:
     env_file:
       - ./.env
     environment:
+      TZ: ${APP_TIMEZONE:-Africa/Tunis}
       SERVER_PORT: 8084
+      JWT_SECRET: ${JWT_SECRET}
 
       DB_URL: jdbc:mariadb://mariadb:3306/booking_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false
       DB_USERNAME: root
@@ -327,6 +331,37 @@ services:
       CATALOGUE_SERVICE_URL: http://catalogue-service:8082
     ports:
       - "8084:8084"
+
+  # ==========================================
+  # NOTIFICATION SERVICE
+  # ==========================================
+  notification-service:
+    build:
+      context: ./notification-service/notification
+      dockerfile: Dockerfile
+    container_name: notification-service
+    restart: unless-stopped
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      TZ: ${APP_TIMEZONE:-Africa/Tunis}
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/notification_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      DB_USERNAME: root
+      DB_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      EUREKA_URI: http://eureka-server:8761/eureka/
+      PROVIDER_SERVICE_URL: http://provider-service:8083
+      JWT_SECRET: ${JWT_SECRET}
+    ports:
+      - "8087:8087"
 
 volumes:
   mysql_data:

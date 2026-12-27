@@ -1,5 +1,7 @@
 package com.awd.provider;
 
+import com.awd.provider.exception.ServiceUnavailableException;
+import com.awd.provider.client.UserPublicProfile;
 import com.awd.provider.client.CatalogServiceDto;
 import com.awd.provider.client.ServiceCatalogFeignClient;
 import com.awd.provider.client.UserFeignClient;
@@ -252,5 +254,44 @@ class ProviderSecurityIntegrationTest {
         mockMvc.perform(delete("/api/providers/" + ownerProvider.getId())
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminJwt))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void publicDirectory_listsOnlyActiveProvidersWithoutPrivateData() throws Exception {
+        Provider active = new Provider();
+        active.setUserId(77L);
+        active.setDescription("Electricienne");
+        active.setExperienceYears(8);
+        active.setStatus(ProviderStatus.ACTIVE);
+        active = providerRepository.save(active);
+        when(userFeignClient.getPublicProfiles(List.of(77L)))
+                .thenReturn(List.of(new UserPublicProfile(77L, "Yasmine", "BenAli")));
+        String client = "Bearer " + JwtTestSupport.token(5L, "client@servicehub.tn", "CLIENT");
+
+        mockMvc.perform(get("/api/providers/public")).andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/providers/public").header(HttpHeaders.AUTHORIZATION, client))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(active.getId()))
+                .andExpect(jsonPath("$[0].professionalName").value("Yasmine BenAli"))
+                .andExpect(jsonPath("$[0].status").value("ACTIVE"))
+                .andExpect(jsonPath("$[0].email").doesNotExist());
+
+        // La liste complete (avec emails) reste reservee a l'ADMIN
+        mockMvc.perform(get("/api/providers").header(HttpHeaders.AUTHORIZATION, client))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void publicDirectory_staysAvailableWhenUserServiceFails() throws Exception {
+        ownerProvider.setStatus(ProviderStatus.ACTIVE);
+        providerRepository.save(ownerProvider);
+        when(userFeignClient.getPublicProfiles(List.of(42L))).thenThrow(new ServiceUnavailableException("Down"));
+
+        mockMvc.perform(get("/api/providers/public").header(HttpHeaders.AUTHORIZATION,
+                        "Bearer " + JwtTestSupport.token(5L, "client@servicehub.tn", "CLIENT")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].professionalName").value("Provider #" + ownerProvider.getId()));
     }
 }

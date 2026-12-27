@@ -1,0 +1,31 @@
+<app-page-header title="Planning" [text]="'Semaine du ' + range()">
+  <button type="button" class="icon-btn" aria-label="Semaine précédente" (click)="move(-1)"><app-icon name="chevron-left" /></button>
+  <button type="button" class="btn btn-quiet" (click)="move(0)">Cette semaine</button>
+  <button type="button" class="icon-btn" aria-label="Semaine suivante" (click)="move(1)"><app-icon name="chevron-right" /></button>
+</app-page-header>
+
+<app-provider-gate>
+  @if (bookings.error(); as error) {
+    <app-error [error]="error" (retry)="bookings.load()" />
+  } @else if (bookings.data()) {
+    @if (isEmpty()) {
+      <p class="notice"><app-icon name="calendar" />Aucun rendez-vous cette semaine.</p>
+    }
+    <div class="week">
+      @for (day of week(); track day.date) {
+        <section [class.today]="day.date === today" [class.free]="!day.bookings.length">
+          <h2>{{ day.name }}<span>{{ day.label }}</span></h2>
+          @for (booking of day.bookings; track booking.id) {
+            <a [routerLink]="['/prestataire/reservations', booking.id]" [attr.data-status]="booking.status">
+              <strong class="num">{{ booking.startTime | hour }} à {{ booking.endTime | hour }}</strong>
+              <span>{{ serviceName(booking) }}</span>
+              <small><app-icon [name]="statusText[booking.status].icon" [size]="13" />{{ statusText[booking.status].text }}</small>
+            </a>
+          }
+        </section>
+      }
+    </div>
+  } @else {
+    <app-skeleton kind="block" />
+  }
+</app-provider-gate>

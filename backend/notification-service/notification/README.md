@@ -1,7 +1,7 @@
 # Notification Service (`notification-service`)
 
 Spring Boot (Java 17) microservice for the **RE'SERV** service-booking platform.  
-It provides the notification REST API, persistence layer (MySQL / JPA), and Eureka service discovery registration. External delivery providers (SMTP/push) and RabbitMQ event listeners are intentionally decoupled for future integration.
+It provides the notification REST API, persistence layer (MySQL / JPA), and Eureka service discovery registration. It also creates notifications from the RabbitMQ events of the User, Booking and Payment services. External delivery providers (SMTP/push) are left for future integration.
 
 ---
 
@@ -94,13 +94,24 @@ Domain helper methods:
 
 Base path: `/api/notifications` (default port `8087`)
 
+Every endpoint needs the JWT of the User Service (`Authorization: Bearer <accessToken>`):
+- no token, or an invalid or expired one: `401 Unauthorized`;
+- a user only reaches their own notifications, otherwise `403 Forbidden`;
+- an `ADMIN` reaches everything. `POST /send` and `GET /api/notifications` are for `ADMIN` only.
+
 | Method | Endpoint | Description | Status Codes |
 |---|---|---|---|
 | `POST` | `/api/notifications/send` | Create and stub-send a notification + audit log | `202 Accepted`, `400 Bad Request` |
+| `GET` | `/api/notifications` | List the notifications of all users (`ADMIN`) | `200 OK` |
 | `GET` | `/api/notifications/user/{userId}` | List all notifications for a user (newest first) | `200 OK`, `404 Not Found` |
 | `GET` | `/api/notifications/{id}` | Get a single notification by ID | `200 OK`, `404 Not Found` |
 | `GET` | `/api/notifications/user/{userId}/unread` | List unread notifications (`status != READ`) for a user | `200 OK` |
-| `PUT` | `/api/notifications/{id}/read` | Mark a notification as `READ` | `200 OK`, `404 Not Found` |
+| `GET` | `/api/notifications/user/{userId}/unread-count` | Count unread notifications: `{"userId": 7, "unreadCount": 2}` | `200 OK` |
+| `PATCH`, `PUT` | `/api/notifications/{id}/read` | Mark a notification as `READ` | `200 OK`, `404 Not Found` |
+| `PATCH` | `/api/notifications/user/{userId}/read-all` | Mark all notifications of a user as `READ` | `200 OK` |
+| `DELETE` | `/api/notifications/{id}` | Delete a notification and its log | `204 No Content`, `404 Not Found` |
+
+Notifications created from an event also have `category` (e.g. `BOOKING_CONFIRMED`), `referenceId` (booking id) and `readAt`. Through the API Gateway, use the same paths on port `9090`.
 
 ### Request / Response Examples
 
@@ -152,6 +163,19 @@ Handled by `GlobalExceptionHandler` using `ErrorResponse`:
 
 ---
 
+## RabbitMQ Events
+
+| Exchange | Queue | Events |
+|---|---|---|
+| `awd.events` (topic) | `notification.events.queue` (`booking.*`, `payment.*`) | `BookingCreated`, `BookingConfirmed`, `BookingCancelled` (client and professional); `BookingCompleted`, `PaymentSucceeded`, `PaymentFailed`, `PaymentRefunded` (client) |
+| `user.events.exchange` (fanout) | `notification.user-events.queue` | `USER_CREATED` (welcome message) |
+
+- **Professional**: events carry a `providerId`, which is not a user id. The user is read from the Provider Service (`GET /api/providers/{id}/booking-info`).
+- **Duplicates**: a user is notified only once per `eventId`.
+- **Errors**: 3 retries, then the message goes to `notification.events.dlq`.
+
+---
+
 ## Configuration & Environment Variables
 
 Main configuration lives in `src/main/resources/application.yml` and imports an optional `.env` file from the working directory (`spring.config.import: optional:file:.env[.properties]`).
@@ -164,6 +188,10 @@ Main configuration lives in `src/main/resources/application.yml` and imports an 
 | `DB_PASSWORD` | `""` | Database password |
 | `JPA_DDL_AUTO` | `update` | Hibernate DDL mode |
 | `JPA_SHOW_SQL` | `false` | Log SQL statements |
+| `RABBITMQ_HOST` / `RABBITMQ_PORT` | `localhost` / `5672` | RabbitMQ broker |
+| `RABBITMQ_USERNAME` / `RABBITMQ_PASSWORD` | `guest` / `guest` | RabbitMQ credentials |
+| `PROVIDER_SERVICE_URL` | `http://localhost:8083` | Provider Service base URL |
+| `JWT_SECRET` | same as `user-service` | Secret of the JWT, must be identical in `user-service` |
 | `EUREKA_ENABLED` | `true` | Enable/disable Eureka client |
 | `EUREKA_REGISTER` | `true` | Register instance with Eureka |
 | `EUREKA_FETCH_REGISTRY` | `true` | Fetch Eureka service registry |
@@ -178,7 +206,7 @@ Run from `backend/notification-service/notification/`:
 ```bash
 ./mvnw spring-boot:run
 ```
-Ensure MySQL is running (and Eureka Server on `:8761`, or set `EUREKA_ENABLED=false` for standalone testing).
+Ensure MySQL and RabbitMQ are running (and Eureka Server on `:8761`, or set `EUREKA_ENABLED=false` for standalone testing).
 
 ### Run Automated Tests
 Tests use `src/test/resources/application.yml` (H2 in-memory database in MySQL mode, Eureka disabled):
@@ -189,6 +217,9 @@ Test suites:
 - `NotificationControllerTest` (`@WebMvcTest` — 10 tests covering all endpoints and `202`/`200`/`400`/`404` status codes)
 - `NotificationServiceImplTest` (6 unit tests with Mockito)
 - `NotificationIntegrationTest` (`@SpringBootTest` + `MockMvc` end-to-end persistence & audit log test)
+- `EventNotificationHandlerTest` (11 unit tests: recipients and text of each event)
+- `EventNotificationIntegrationTest` (duplicates, retry, read-all and delete)
+- `NotificationSecurityTest` (`401`, `403`, owner and admin access with real tokens)
 - `NotificationApplicationTests` (context load smoke test)
 
 ### Postman Tests
@@ -197,5 +228,4 @@ Import `postman/notification-service.postman_collection.json` into Postman and r
 ---
 
 ## Extension Points (Next Steps)
-- **Event-Driven Messaging**: Add RabbitMQ consumers (e.g., booking/payment events) that call `NotificationService.sendNotification(...)`.
 - **Channel Dispatchers**: Introduce channel strategy beans (`EMAIL`, `SYSTEM`) behind `NotificationServiceImpl` to replace the `"SENT_STUB"` dispatch and record delivery outcomes in `NotificationLog`.
