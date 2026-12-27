@@ -1,0 +1,82 @@
+<app-page-header title="Prestataires" />
+
+@if (data.error(); as error) {
+  <app-error [error]="error" (retry)="data.load()" />
+} @else if (data.data()) {
+  <div class="stack">
+    @if (withoutProfile().length) {
+      <section class="card">
+        <h2>Comptes sans fiche</h2>
+        <ul class="list">
+          @for (user of withoutProfile(); track user.id) {
+            <li class="line">
+              <div><strong>{{ user.name }} {{ user.lastname }}</strong><br /><span class="muted">{{ user.email }}</span></div>
+              <button type="button" class="btn btn-quiet btn-small" (click)="create(user)">Créer la fiche</button>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+    <div>
+      <div class="toolbar">
+        <div class="segments" role="group" aria-label="Statut">
+          @for (item of tabs; track item.label) {
+            <button type="button" [attr.aria-pressed]="tab() === item.value" (click)="filter(item.value)">
+              {{ item.label }} <span>{{ counts().get(item.value) }}</span>
+            </button>
+          }
+        </div>
+        <label class="search">
+          <span class="sr-only">Rechercher un prestataire</span>
+          <app-icon name="search" />
+          <input type="search" placeholder="Nom ou e-mail" [value]="query()" (input)="search($any($event.target).value)" />
+        </label>
+      </div>
+      @if (visible().length) {
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th scope="col">Prestataire</th>
+                <th scope="col">Expérience</th>
+                <th scope="col">Statut</th>
+                <th scope="col"><span class="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (provider of visible(); track provider.id) {
+                <tr>
+                  <td>
+                    <div class="person">
+                      <app-avatar [name]="fullName(provider)" [image]="provider.imageUrl" [size]="38" />
+                      <div>
+                        <a class="strong" [routerLink]="['/admin/prestataires', provider.id]">{{ fullName(provider) }}</a><br />
+                        <small>{{ provider.email }}</small>
+                      </div>
+                    </div>
+                  </td>
+                  <td data-label="Expérience">{{ provider.experienceYears === null ? '–' : provider.experienceYears + (provider.experienceYears > 1 ? ' ans' : ' an') }}</td>
+                  <td data-label="Statut"><app-status kind="provider" [value]="provider.status" /></td>
+                  <td>
+                    <div class="row-actions">
+                      @if (provider.status === 'ACTIVE') {
+                        <button type="button" class="btn btn-quiet btn-small" (click)="act('suspend', provider)">Suspendre</button>
+                      } @else {
+                        <button type="button" class="btn btn-small" (click)="act('activate', provider)">Activer</button>
+                      }
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <app-pager [total]="results().length" [(page)]="page" />
+      } @else {
+        <app-empty icon="briefcase" [title]="counts().get(null) ? 'Aucun prestataire ne correspond' : 'Aucune fiche prestataire'" />
+      }
+    </div>
+  </div>
+} @else {
+  <app-skeleton [count]="8" />
+}

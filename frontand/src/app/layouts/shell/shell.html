@@ -1,0 +1,68 @@
+<a class="skip" href="#contenu" (click)="$event.preventDefault(); main.focus()">Aller au contenu</a>
+
+@if (menuOpen()) {
+  <div class="veil" (click)="menuOpen.set(false)"></div>
+}
+
+<aside id="menu" [class.open]="menuOpen()">
+  <a class="brand" [routerLink]="root()" aria-label="ServiceHub, tableau de bord"><app-logo /></a>
+  <p class="space">{{ spaceLabel() }}</p>
+  <nav aria-label="Menu principal">
+    @for (item of nav(); track item.link) {
+      <a
+        [routerLink]="item.link"
+        routerLinkActive="active"
+        ariaCurrentWhenActive="page"
+        [routerLinkActiveOptions]="{ exact: !!item.exact }"
+      >
+        <app-icon [name]="item.icon" [size]="19" />{{ item.label }}
+      </a>
+    }
+  </nav>
+  <button type="button" class="out" (click)="auth.logout()">
+    <app-icon name="logout" [size]="19" />Se déconnecter
+  </button>
+</aside>
+
+<div class="page">
+  <header>
+    <button
+      type="button"
+      class="icon-btn burger"
+      aria-controls="menu"
+      [attr.aria-expanded]="menuOpen()"
+      aria-label="Ouvrir le menu"
+      (click)="menuOpen.set(true)"
+    >
+      <app-icon name="menu" [size]="22" />
+    </button>
+    <span class="grow"></span>
+    <button
+      type="button"
+      class="icon-btn"
+      [attr.aria-label]="theme.theme() === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'"
+      (click)="theme.toggle()"
+    >
+      <app-icon [name]="theme.theme() === 'dark' ? 'sun' : 'moon'" [size]="20" />
+    </button>
+    <app-notification-bell [link]="root() + '/notifications'" />
+    @if (auth.user(); as user) {
+      <div class="user">
+        <button type="button" [attr.aria-expanded]="userOpen()" (click)="userOpen.set(!userOpen())">
+          <app-avatar [name]="user.name + ' ' + user.lastname" [image]="user.imageUrl" [size]="34" />
+          <span class="who">{{ user.name }} {{ user.lastname }}</span>
+          <app-icon name="chevron-down" [size]="16" />
+        </button>
+        @if (userOpen()) {
+          <div class="veil clear" (click)="userOpen.set(false)"></div>
+          <div class="menu">
+            <p>{{ user.email }}</p>
+            <a [routerLink]="root() + '/profil'"><app-icon name="user" />Mon compte</a>
+            <button type="button" (click)="auth.logout()"><app-icon name="logout" />Se déconnecter</button>
+          </div>
+        }
+      </div>
+    }
+  </header>
+  <main id="contenu" tabindex="-1" #main><router-outlet /></main>
+</div>

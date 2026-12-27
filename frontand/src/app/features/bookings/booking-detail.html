@@ -1,0 +1,144 @@
+@if (booking.error(); as error) {
+  <app-page-header title="Réservation" [back]="root + '/reservations'" backLabel="Réservations" />
+  <app-error [error]="error" (retry)="booking.load()" />
+} @else if (booking.data(); as item) {
+  <app-page-header
+    [title]="serviceName(item)"
+    [text]="'Réservation n° ' + item.id"
+    [back]="root + '/reservations'"
+    backLabel="Réservations"
+  >
+    <app-status kind="booking" [value]="item.status" />
+  </app-page-header>
+
+  <div class="with-aside">
+    <div class="stack">
+      <section class="card">
+        <h2>Rendez-vous</h2>
+        <p class="when">{{ item.bookingDate | day: 'long' }}, de {{ item.startTime | hour }} à {{ item.endTime | hour }}</p>
+        <dl class="facts">
+          <div>
+            <dt>Prestataire</dt>
+            <dd>
+              @if (role === 'CLIENT') {
+                <a [routerLink]="['/client/prestataires', item.providerId]">{{ providerName(item) }}</a>
+              } @else {
+                {{ providerName(item) }}
+              }
+            </dd>
+          </div>
+          @if (role !== 'CLIENT') {
+            <div><dt>Client</dt><dd>{{ client.data() ?? '…' }}</dd></div>
+          }
+          <div><dt>Prix</dt><dd>{{ item.totalPrice | money }}</dd></div>
+          <div><dt>Demandée le</dt><dd>{{ item.createdAt | day: 'moment' }}</dd></div>
+        </dl>
+        @if (can(); as can) {
+          @if (can.late) {
+            <p class="notice late" data-tone="warn">
+              <app-icon name="alert" />La date est passée : cette demande ne peut plus être acceptée.
+            </p>
+          }
+          @if (can.accept || can.refuse || can.complete || can.move || can.cancel) {
+            <div class="buttons">
+              @if (can.accept) {
+                <button type="button" class="btn" [disabled]="busy()" (click)="act('accept', item)">Accepter</button>
+              }
+              @if (can.complete) {
+                <button type="button" class="btn" [disabled]="busy()" (click)="act('complete', item)">Marquer comme terminée</button>
+              }
+              @if (can.move) {
+                <button type="button" class="btn btn-quiet" [disabled]="busy()" (click)="openMove()">Changer le créneau</button>
+              }
+              @if (can.refuse) {
+                <button type="button" class="btn btn-quiet" [disabled]="busy()" (click)="act('refuse', item)">Refuser</button>
+              }
+              @if (can.cancel) {
+                <button type="button" class="btn btn-quiet" [disabled]="busy()" (click)="act('cancel', item)">Annuler la réservation</button>
+              }
+            </div>
+          }
+        }
+      </section>
+
+      @if (role === 'CLIENT' && item.status === 'COMPLETED') {
+        <app-booking-review [booking]="item" />
+      }
+
+      <section class="card">
+        <h2>Suivi</h2>
+        <ol class="timeline">
+          @for (entry of history(); track entry.id) {
+            <li>
+              <app-icon [name]="statusText[entry.newStatus].icon" />
+              <div>
+                <strong>{{ entry.oldStatus ? statusText[entry.newStatus].text : 'Demande envoyée' }}</strong>
+                <span>{{ entry.changedAt | day: 'moment' }}</span>
+              </div>
+            </li>
+          }
+        </ol>
+      </section>
+    </div>
+
+    <aside class="card">
+      <h2>Paiement</h2>
+      @if (payment.error(); as error) {
+        <app-error [error]="error" (retry)="payment.load()" />
+      } @else if (payment.loading() && !payment.data()) {
+        <app-skeleton [count]="1" />
+      } @else {
+        <div class="stack">
+          @if (payment.data(); as paid) {
+            <dl class="facts">
+              <div><dt>Statut</dt><dd><app-status kind="payment" [value]="paid.status" /></dd></div>
+              <div><dt>Montant</dt><dd>{{ paid.amount | money: paid.currency }}</dd></div>
+              <div><dt>Date</dt><dd>{{ paid.createdAt | day: 'moment' }}</dd></div>
+            </dl>
+            @if (refunding()) {
+              <p class="muted" role="status">Remboursement en cours…</p>
+            }
+            @if (role !== 'PROVIDER') {
+              <a class="btn btn-quiet" [routerLink]="[root + '/paiements', paid.id]">Voir le paiement</a>
+            }
+          } @else {
+            <p class="muted">{{ item.totalPrice > 0 ? 'Aucun paiement pour cette réservation.' : 'Ce service est gratuit.' }}</p>
+          }
+          @if (can()?.pay) {
+            <a class="btn" [routerLink]="['/client/reservations', item.id, 'payer']">
+              {{ payment.data() ? 'Réessayer le paiement' : 'Payer' }} {{ item.totalPrice | money }}
+            </a>
+          }
+        </div>
+      }
+    </aside>
+  </div>
+
+  @if (moving()) {
+    <app-modal title="Changer le créneau" (closed)="moving.set(false)">
+      @if (info.error(); as error) {
+        <app-error [error]="error" (retry)="info.load()" />
+      } @else if (info.data(); as info) {
+        <div class="stack">
+          <app-slot-picker
+            [availabilities]="info.availabilities"
+            [duration]="duration()"
+            [(date)]="newDate"
+            [(slot)]="newSlot"
+          />
+          @if (moveError(); as failure) {
+            <p class="form-error" role="alert">{{ failure.message }}</p>
+          }
+          <div class="form-actions">
+            <button type="button" class="btn btn-quiet" (click)="moving.set(false)">Ne rien changer</button>
+            <button type="button" class="btn" [disabled]="!newSlot() || busy()" (click)="move()">Changer le créneau</button>
+          </div>
+        </div>
+      } @else {
+        <app-skeleton [count]="3" />
+      }
+    </app-modal>
+  }
+} @else {
+  <app-skeleton kind="block" />
+}

@@ -1,0 +1,98 @@
+<app-page-header [title]="'Bonjour ' + (auth.user()?.name ?? '')" />
+
+<app-provider-gate>
+  @if (mine.profile(); as profile) {
+    @if (profile.status !== 'ACTIVE') {
+      <p class="notice warn" data-tone="warn">
+        <app-icon name="alert" />
+        <span>Votre fiche n'est pas visible par les clients. <a routerLink="/prestataire/fiche">Compléter et activer ma fiche</a></span>
+      </p>
+      <br />
+    }
+  }
+  @if (data.error(); as error) {
+    <app-error [error]="error" (retry)="data.load()" />
+  } @else if (view(); as view) {
+    <div class="stack">
+      <div class="grid-tiles">
+        <app-stat icon="inbox" label="Demandes à traiter" [value]="view.requests.length" link="/prestataire/reservations" />
+        <app-stat icon="calendar-days" label="Aujourd'hui" [value]="view.today" link="/prestataire/planning" />
+        <app-stat
+          icon="circle-check"
+          label="Terminées ce mois"
+          [value]="view.doneThisMonth.length"
+          [hint]="'pour ' + money(monthTotal())"
+          link="/prestataire/reservations"
+        />
+        <app-stat
+          icon="star"
+          label="Note moyenne"
+          [value]="average(view.rating)"
+          [hint]="(view.rating?.ratingCount ?? 0) + ' avis'"
+          link="/prestataire/avis"
+        />
+      </div>
+
+      <section class="card">
+        <h2>Demandes à traiter</h2>
+        <ul class="list">
+          @for (booking of view.requests.slice(0, 5); track booking.id) {
+            <li class="line">
+              <div>
+                <a class="strong" [routerLink]="['/prestataire/reservations', booking.id]">{{ serviceName(booking) }}</a><br />
+                <span class="muted">{{ booking.bookingDate | day }}, {{ booking.startTime | hour }} à {{ booking.endTime | hour }}, {{ booking.totalPrice | money }}</span>
+              </div>
+              <div class="line-actions">
+                <button type="button" class="btn btn-small" [disabled]="busyId() === booking.id" (click)="act('accept', booking)">Accepter</button>
+                <button type="button" class="btn btn-quiet btn-small" [disabled]="busyId() === booking.id" (click)="act('refuse', booking)">Refuser</button>
+              </div>
+            </li>
+          } @empty {
+            <li class="muted">Aucune demande en attente.</li>
+          }
+        </ul>
+      </section>
+
+      @if (view.toClose.length) {
+        <section class="card">
+          <h2>Rendez-vous passés à clôturer</h2>
+          <ul class="list">
+            @for (booking of view.toClose.slice(0, 5); track booking.id) {
+              <li class="line">
+                <div>
+                  <a class="strong" [routerLink]="['/prestataire/reservations', booking.id]">{{ serviceName(booking) }}</a><br />
+                  <span class="muted">{{ booking.bookingDate | day }} à {{ booking.startTime | hour }}</span>
+                </div>
+                <button type="button" class="btn btn-quiet btn-small" [disabled]="busyId() === booking.id" (click)="act('complete', booking)">Marquer comme terminée</button>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      <section class="card">
+        <h2>Prochains rendez-vous</h2>
+        <ul class="list">
+          @for (booking of view.next; track booking.id) {
+            <li class="line">
+              <div>
+                <a class="strong" [routerLink]="['/prestataire/reservations', booking.id]">{{ serviceName(booking) }}</a><br />
+                <span class="muted">{{ booking.bookingDate | day }} à {{ booking.startTime | hour }}</span>
+              </div>
+              <app-status kind="booking" [value]="booking.status" />
+            </li>
+          } @empty {
+            <li class="muted">Aucun rendez-vous confirmé à venir.</li>
+          }
+        </ul>
+      </section>
+
+      <div class="grid-2 even">
+        <app-chart title="Services terminés par mois" unit="Services terminés" [points]="view.byMonth" emptyText="Aucun service terminé sur les six derniers mois." />
+        <app-chart title="Réservations par service" kind="bars" unit="Réservations" [points]="view.byService" emptyText="Aucune réservation pour le moment." />
+      </div>
+    </div>
+  } @else {
+    <div class="stack"><app-skeleton kind="tiles" /><app-skeleton kind="block" /></div>
+  }
+</app-provider-gate>

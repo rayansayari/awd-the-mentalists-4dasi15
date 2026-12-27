@@ -1,0 +1,45 @@
+.when {
+  margin-block-end: 1.1rem;
+  font: 600 1.2rem/1.35 var(--font-display);
+  &::first-letter {
+    text-transform: uppercase;
+  }
+}
+.late {
+  margin-block-start: 1.25rem;
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-block-start: 1.5rem;
+}
+.timeline {
+  display: grid;
+  gap: 1.1rem;
+  padding: 0;
+  list-style: none;
+  li {
+    position: relative;
+    display: flex;
+    gap: 0.9rem;
+  }
+  li:not(:last-child)::before {
+    content: '';
+    position: absolute;
+    inset-block: 1.6rem -1rem;
+    inset-inline-start: 0.5rem;
+    border-inline-start: 2px solid var(--line);
+  }
+  app-icon {
+    padding-block-start: 0.2rem;
+    color: var(--primary);
+  }
+  div {
+    display: grid;
+  }
+  span {
+    color: var(--ink-3);
+    font-size: 0.92rem;
+  }
+}

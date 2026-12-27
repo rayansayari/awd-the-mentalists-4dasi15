@@ -1,0 +1,32 @@
+<div class="days" role="group" aria-label="Jour">
+  @for (day of days(); track day.value) {
+    <button
+      type="button"
+      [disabled]="!day.open"
+      [attr.aria-pressed]="date() === day.value"
+      [attr.aria-label]="(day.value | day: 'long') + (day.open ? '' : ', indisponible')"
+      (click)="pickDate(day.value)"
+    >
+      <span>{{ day.weekday }}</span><strong>{{ day.number }}</strong><span>{{ day.month }}</span>
+    </button>
+  }
+</div>
+<label class="other">
+  <span>Autre date</span>
+  <input type="date" [min]="today" [value]="date()" (change)="pickDate($any($event.target).value)" />
+</label>
+
+@if (date()) {
+  <p class="heading">{{ date() | day: 'long' }}</p>
+  @if (slots().length) {
+    <div class="slots" role="group" aria-label="Heure de début">
+      @for (option of slots(); track option.start) {
+        <button type="button" [attr.aria-pressed]="slot()?.start === option.start" (click)="slot.set(option)">
+          {{ option.start }}
+        </button>
+      }
+    </div>
+  } @else {
+    <p class="muted">Aucun créneau assez long ce jour-là. Choisissez une autre date.</p>
+  }
+}

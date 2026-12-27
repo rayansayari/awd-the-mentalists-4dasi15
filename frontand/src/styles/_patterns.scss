@@ -1,0 +1,281 @@
+.card {
+  padding: 1.35rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.card > h2:first-child {
+  margin-block-end: 1rem;
+  font-size: 1.15rem;
+}
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-block-end: 1rem;
+  h2 {
+    font-size: 1.15rem;
+  }
+}
+
+.stack {
+  display: grid;
+  gap: 1.25rem;
+  // Une barre de filtres large défile dans sa case au lieu d'élargir la page.
+  > * {
+    min-inline-size: 0;
+  }
+}
+.grid-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: 1rem;
+}
+.grid-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17.5rem), 1fr));
+  gap: 1.1rem;
+}
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: 1.25rem;
+  align-items: start;
+}
+.grid-2.even {
+  align-items: stretch;
+}
+.with-aside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(17rem, 22rem);
+  gap: 1.25rem;
+  align-items: start;
+
+  @media (max-width: 62rem) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.16rem 0.6rem 0.16rem 0.45rem;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-weight: 600;
+  font-size: 0.84rem;
+  white-space: nowrap;
+
+  &[data-tone='info'] {
+    background: var(--primary-soft);
+    color: var(--primary-ink);
+  }
+  &[data-tone='ok'] {
+    background: var(--ok-soft);
+    color: var(--ok-ink);
+  }
+  &[data-tone='warn'] {
+    background: var(--warn-soft);
+    color: var(--warn-ink);
+  }
+  &[data-tone='danger'] {
+    background: var(--danger-soft);
+    color: var(--danger-ink);
+  }
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0;
+  list-style: none;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.18rem 0.65rem;
+  border-radius: 7px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 0.88rem;
+}
+
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  app-icon {
+    margin-block-start: 0.15rem;
+  }
+  &[data-tone='warn'] {
+    background: var(--warn-soft);
+    color: var(--warn-ink);
+  }
+  &[data-tone='ok'] {
+    background: var(--ok-soft);
+    color: var(--ok-ink);
+  }
+}
+
+// Tableau qui devient une liste de fiches sur petit écran (libellé dans data-label).
+.table-wrap {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  overflow-x: auto;
+}
+.table {
+  inline-size: 100%;
+  border-collapse: collapse;
+
+  th,
+  td {
+    padding: 0.8rem 1rem;
+    text-align: start;
+    vertical-align: middle;
+  }
+  thead th {
+    color: var(--ink-3);
+    font-weight: 600;
+    font-size: 0.87rem;
+    white-space: nowrap;
+  }
+  tbody tr {
+    border-block-start: 1px solid var(--line);
+    transition: background 0.12s;
+    &:hover {
+      background: color-mix(in srgb, var(--surface-2) 55%, transparent);
+    }
+  }
+  .end {
+    text-align: end;
+  }
+  .row-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0.25rem;
+  }
+  .strong {
+    font-weight: 600;
+  }
+
+  @media (max-width: 48rem) {
+    thead {
+      display: none;
+    }
+    &,
+    tbody,
+    tr,
+    td {
+      display: block;
+    }
+    tbody tr {
+      padding: 0.75rem 1rem;
+      &:first-child {
+        border-block-start: 0;
+      }
+    }
+    td {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.25rem 0;
+      text-align: end;
+      overflow-wrap: anywhere;
+    }
+    td[data-label]::before {
+      content: attr(data-label);
+      flex: none;
+      color: var(--ink-3);
+      font-size: 0.89rem;
+    }
+    td:not([data-label]) {
+      justify-content: flex-start;
+      text-align: start;
+    }
+  }
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-inline-size: 0;
+  > div {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  strong {
+    display: block;
+    font-weight: 600;
+  }
+  small {
+    color: var(--ink-3);
+    font-size: 0.88rem;
+  }
+}
+
+.facts {
+  display: grid;
+  gap: 0.7rem;
+  > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  dt {
+    color: var(--ink-2);
+  }
+  dd {
+    font-weight: 600;
+    text-align: end;
+    overflow-wrap: anywhere;
+  }
+}
+
+.list {
+  display: grid;
+  padding: 0;
+  list-style: none;
+  > li + li {
+    border-block-start: 1px solid var(--line);
+  }
+}
+
+.tag-price {
+  font: 650 1.3rem/1.2 var(--font-display);
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 0.8rem;
+  > div {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+}
+.line-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+.strong {
+  font-weight: 600;
+}

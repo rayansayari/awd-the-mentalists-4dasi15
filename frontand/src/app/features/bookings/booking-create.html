@@ -1,0 +1,98 @@
+<app-page-header
+  title="Réserver"
+  [text]="page.data()?.service?.name ?? ''"
+  [back]="'/client/catalogue/' + serviceId()"
+  backLabel="Fiche du service"
+/>
+
+@if (page.error(); as error) {
+  <app-error [error]="error" (retry)="page.load()" />
+} @else if (page.data(); as data) {
+  @if (data.service.status !== 'Available') {
+    <app-empty icon="wrench" title="Ce service est indisponible" text="Il ne peut pas être réservé en ce moment.">
+      <a class="btn" routerLink="/client/catalogue">Voir les autres services</a>
+    </app-empty>
+  } @else if (!providers().length) {
+    <app-empty
+      icon="users"
+      title="Aucun prestataire pour l'instant"
+      text="Aucun prestataire actif ne propose encore ce service."
+    >
+      <a class="btn" routerLink="/client/catalogue">Voir les autres services</a>
+    </app-empty>
+  } @else {
+    <div class="with-aside">
+      <div class="stack">
+        <section class="card">
+          <h2>1. Le prestataire</h2>
+          <div class="choices" role="radiogroup" aria-label="Prestataire">
+            @for (provider of providers(); track provider.id) {
+              <label>
+                <input
+                  type="radio"
+                  name="prestataire"
+                  class="sr-only"
+                  [checked]="provider.id === providerId()"
+                  (change)="pickProvider(provider.id)"
+                />
+                <app-avatar [name]="provider.professionalName" [size]="40" />
+                <span>
+                  <strong>{{ provider.professionalName }}</strong>
+                  <small>{{ provider.serviceZones.join(', ') || 'Zone non précisée' }}</small>
+                </span>
+              </label>
+            }
+          </div>
+        </section>
+        <section class="card">
+          <h2>2. Le créneau</h2>
+          @if (providerId() === null) {
+            <p class="muted">Choisissez d'abord un prestataire.</p>
+          } @else if (info.error(); as error) {
+            <app-error [error]="error" (retry)="info.load()" />
+          } @else if (info.data(); as info) {
+            <app-slot-picker
+              [availabilities]="info.availabilities"
+              [duration]="data.service.duration"
+              [(date)]="date"
+              [(slot)]="slot"
+            />
+          } @else {
+            <app-skeleton [count]="2" />
+          }
+        </section>
+      </div>
+      <aside class="card stack summary">
+        <h2>Récapitulatif</h2>
+        <dl class="facts">
+          <div><dt>Service</dt><dd>{{ data.service.name }}</dd></div>
+          <div><dt>Prestataire</dt><dd>{{ provider()?.professionalName ?? '–' }}</dd></div>
+          <div><dt>Date</dt><dd>{{ date() | day }}</dd></div>
+          <div>
+            <dt>Heure</dt>
+            <dd>
+              @if (slot(); as slot) {
+                {{ slot.start }} à {{ slot.end }}
+              } @else {
+                –
+              }
+            </dd>
+          </div>
+          <div><dt>Durée</dt><dd>{{ data.service.duration | duration }}</dd></div>
+          <div><dt>Prix</dt><dd class="tag-price">{{ data.service.price | money }}</dd></div>
+        </dl>
+        @if (error(); as failure) {
+          <p class="form-error" role="alert">
+            {{ failure.message }}{{ failure.status === 409 ? '. Choisissez une autre heure.' : '' }}
+          </p>
+        }
+        <button type="button" class="btn" [disabled]="!ready() || busy()" (click)="book()">
+          {{ busy() ? 'Envoi…' : 'Réserver' }}
+        </button>
+        <p class="small muted">Vous pourrez payer juste après, ou attendre la réponse du prestataire.</p>
+      </aside>
+    </div>
+  }
+} @else {
+  <app-skeleton kind="block" />
+}

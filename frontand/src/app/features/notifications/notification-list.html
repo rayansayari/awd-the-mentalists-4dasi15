@@ -1,0 +1,57 @@
+<app-page-header title="Notifications">
+  @if (center.unread()) {
+    <button type="button" class="btn btn-quiet" (click)="readAll()"><app-icon name="check" />Tout marquer comme lu</button>
+  }
+</app-page-header>
+
+@if (state.error(); as error) {
+  <app-error [error]="error" (retry)="state.load()" />
+} @else if (center.list(); as list) {
+  @if (list.length) {
+    <div class="toolbar">
+      <div class="segments" role="group" aria-label="Filtre">
+        <button type="button" [attr.aria-pressed]="!unreadOnly()" (click)="filter(false)">Toutes <span>{{ list.length }}</span></button>
+        <button type="button" [attr.aria-pressed]="unreadOnly()" (click)="filter(true)">Non lues <span>{{ center.unread() }}</span></button>
+      </div>
+    </div>
+  }
+  @if (visible().length) {
+    <ul class="card">
+      @for (item of visible(); track item.id) {
+        <li [class.unread]="item.status !== 'READ'">
+          <app-icon [name]="iconOf(item)" [size]="20" />
+          <div class="text">
+            <strong>{{ item.title }}</strong>
+            @if (item.status !== 'READ') {
+              <span class="sr-only">(non lue)</span>
+            }
+            <p>{{ item.message }}</p>
+            <small>{{ item.createdAt | ago }}</small>
+            @if (linkOf(item); as link) {
+              <button type="button" class="open" (click)="open(item, link)">Voir la réservation</button>
+            }
+          </div>
+          <div class="line-actions">
+            @if (item.status !== 'READ') {
+              <button type="button" class="icon-btn" aria-label="Marquer comme lue" title="Marquer comme lue" (click)="read(item)">
+                <app-icon name="check" />
+              </button>
+            }
+            <button type="button" class="icon-btn icon-danger" aria-label="Supprimer cette notification" title="Supprimer" (click)="remove(item)">
+              <app-icon name="trash" />
+            </button>
+          </div>
+        </li>
+      }
+    </ul>
+    <app-pager [total]="results().length" [(page)]="page" />
+  } @else {
+    <app-empty
+      icon="bell"
+      [title]="list.length ? 'Tout est lu' : 'Aucune notification'"
+      [text]="list.length ? '' : 'Vos réservations et vos paiements seront signalés ici.'"
+    />
+  }
+} @else {
+  <app-skeleton [count]="5" />
+}

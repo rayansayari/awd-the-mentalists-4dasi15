@@ -1,0 +1,184 @@
+<div class="stack">
+  <section class="card">
+    <h2>Présentation</h2>
+    <form class="form" [formGroup]="about" (ngSubmit)="saveAbout()">
+      <label class="field">
+        <span>Description</span>
+        <textarea rows="4" formControlName="description" placeholder="Votre métier, vos habitudes de travail, vos garanties…"></textarea>
+        <app-field-error [control]="about.controls.description" />
+      </label>
+      <label class="field years">
+        <span>Années d'expérience</span>
+        <input type="number" min="0" step="1" formControlName="experienceYears" />
+        <app-field-error [control]="about.controls.experienceYears" />
+      </label>
+      <div class="form-actions">
+        <button type="submit" class="btn" [disabled]="busy() || about.pristine">Enregistrer</button>
+      </div>
+    </form>
+  </section>
+
+  @if (info.error(); as error) {
+    <app-error [error]="error" (retry)="info.load()" />
+  } @else if (info.data(); as data) {
+    <div class="grid-2">
+      <section class="card">
+        <div class="card-head">
+          <h2>Compétences</h2>
+          <button type="button" class="btn btn-quiet btn-small" (click)="openSkill()"><app-icon name="plus" [size]="16" />Ajouter</button>
+        </div>
+        <ul class="list">
+          @for (skill of data.skills; track skill.id) {
+            <li class="line">
+              <div><strong>{{ skill.skillName }}</strong><br /><span class="muted">{{ experienceLabel(skill.experienceLevel) }}</span></div>
+              <button type="button" class="icon-btn icon-danger" [attr.aria-label]="'Retirer ' + skill.skillName" title="Retirer" (click)="removeSkill(skill.skillId, skill.skillName)">
+                <app-icon name="trash" />
+              </button>
+            </li>
+          } @empty {
+            <li class="muted">Ajoutez les services du catalogue que vous réalisez.</li>
+          }
+        </ul>
+      </section>
+      <section class="card">
+        <div class="card-head">
+          <h2>Zones d'intervention</h2>
+          <button type="button" class="btn btn-quiet btn-small" (click)="openZone(null)"><app-icon name="plus" [size]="16" />Ajouter</button>
+        </div>
+        <ul class="list">
+          @for (zone of data.zones; track zone.id) {
+            <li class="line">
+              <div>
+                <strong>{{ zone.city }}</strong>
+                @if (zone.region || zone.postalCode) {
+                  <br /><span class="muted">{{ zone.region }} {{ zone.postalCode }}</span>
+                }
+              </div>
+              <div class="line-actions">
+                <button type="button" class="icon-btn" [attr.aria-label]="'Modifier ' + zone.city" title="Modifier" (click)="openZone(zone)"><app-icon name="pencil" /></button>
+                <button type="button" class="icon-btn icon-danger" [attr.aria-label]="'Retirer ' + zone.city" title="Retirer" (click)="removeZone(zone)"><app-icon name="trash" /></button>
+              </div>
+            </li>
+          } @empty {
+            <li class="muted">Indiquez les villes où vous vous déplacez.</li>
+          }
+        </ul>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Horaires de la semaine</h2>
+        <button type="button" class="btn btn-quiet btn-small" (click)="openSlot(null)"><app-icon name="plus" [size]="16" />Ajouter</button>
+      </div>
+      @if (!data.availabilities.length) {
+        <p class="notice"><app-icon name="clock" />Sans horaire, les clients peuvent proposer n'importe quelle heure.</p>
+      }
+      <ul class="list">
+        @for (day of week(); track day.value) {
+          <li class="line">
+            <div>
+              <strong>{{ day.label }}</strong>
+              <div class="chips slots">
+                @for (slot of day.slots; track slot.id) {
+                  <span class="chip num">
+                    {{ slot.startTime | hour }} à {{ slot.endTime | hour }}{{ slot.isAvailable ? '' : ' (fermé)' }}
+                    <button type="button" [attr.aria-label]="'Modifier ' + day.label + ' ' + (slot.startTime | hour)" (click)="openSlot(slot)"><app-icon name="pencil" [size]="14" /></button>
+                    <button type="button" [attr.aria-label]="'Supprimer ' + day.label + ' ' + (slot.startTime | hour)" (click)="removeSlot(slot)"><app-icon name="close" [size]="15" /></button>
+                  </span>
+                } @empty {
+                  <span class="muted small">Aucun horaire</span>
+                }
+              </div>
+            </div>
+            <button type="button" class="icon-btn" [attr.aria-label]="'Ajouter un horaire le ' + day.label.toLowerCase()" title="Ajouter un horaire" (click)="openSlot(null, day.value)">
+              <app-icon name="plus" />
+            </button>
+          </li>
+        }
+      </ul>
+    </section>
+  } @else {
+    <app-skeleton [count]="4" />
+  }
+</div>
+
+@if (dialog() === 'skill') {
+  <app-modal title="Ajouter une compétence" (closed)="close()">
+    <form class="form" [formGroup]="skillForm" (ngSubmit)="addSkill()">
+      @if (error(); as failure) {
+        <p class="form-error" role="alert">{{ failure.message }}</p>
+      }
+      <label class="field">
+        <span>Service du catalogue</span>
+        <select formControlName="service">
+          <option value="" disabled>Choisir un service</option>
+          @for (service of availableServices(); track service.id) {
+            <option [value]="service.name">{{ service.name }}</option>
+          }
+        </select>
+        @if (services.data() && !availableServices().length) {
+          <span class="hint">Tous les services du catalogue sont déjà sur la fiche.</span>
+        }
+        <app-field-error [control]="skillForm.controls.service" />
+      </label>
+      <label class="field">
+        <span>Niveau</span>
+        <select formControlName="experienceLevel">
+          @for (level of levels; track level.value) {
+            <option [value]="level.value">{{ level.label }}</option>
+          }
+        </select>
+      </label>
+      <div class="form-actions">
+        <button type="button" class="btn btn-quiet" (click)="close()">Abandonner</button>
+        <button type="submit" class="btn" [disabled]="busy()">Ajouter la compétence</button>
+      </div>
+    </form>
+  </app-modal>
+}
+@if (dialog() === 'zone') {
+  <app-modal [title]="editingZone() ? 'Modifier la zone' : 'Ajouter une zone'" (closed)="close()">
+    <form class="form" [formGroup]="zoneForm" (ngSubmit)="saveZone()">
+      @if (error(); as failure) {
+        <p class="form-error" role="alert">{{ failure.message }}</p>
+      }
+      <label class="field"><span>Ville</span><input formControlName="city" /><app-field-error [control]="zoneForm.controls.city" /></label>
+      <div class="form-row">
+        <label class="field"><span>Région (facultatif)</span><input formControlName="region" /><app-field-error [control]="zoneForm.controls.region" /></label>
+        <label class="field"><span>Code postal (facultatif)</span><input formControlName="postalCode" inputmode="numeric" /><app-field-error [control]="zoneForm.controls.postalCode" /></label>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-quiet" (click)="close()">Abandonner</button>
+        <button type="submit" class="btn" [disabled]="busy()">{{ editingZone() ? 'Enregistrer' : 'Ajouter la zone' }}</button>
+      </div>
+    </form>
+  </app-modal>
+}
+@if (dialog() === 'slot') {
+  <app-modal [title]="editingSlot() ? 'Modifier l\'horaire' : 'Ajouter un horaire'" (closed)="close()">
+    <form class="form" [formGroup]="slotForm" (ngSubmit)="saveSlot()">
+      @if (error(); as failure) {
+        <p class="form-error" role="alert">{{ failure.message }}</p>
+      }
+      <label class="field">
+        <span>Jour</span>
+        <select formControlName="dayOfWeek">
+          @for (day of days; track day.value) {
+            <option [value]="day.value">{{ day.label }}</option>
+          }
+        </select>
+      </label>
+      <div class="form-row">
+        <label class="field"><span>De</span><input type="time" formControlName="startTime" /><app-field-error [control]="slotForm.controls.startTime" /></label>
+        <label class="field"><span>À</span><input type="time" formControlName="endTime" /><app-field-error [control]="slotForm.controls.endTime" /></label>
+      </div>
+      <app-field-error [control]="slotForm" />
+      <label class="check"><input type="checkbox" formControlName="isAvailable" />Ouvert aux réservations</label>
+      <div class="form-actions">
+        <button type="button" class="btn btn-quiet" (click)="close()">Abandonner</button>
+        <button type="submit" class="btn" [disabled]="busy()">{{ editingSlot() ? 'Enregistrer' : "Ajouter l'horaire" }}</button>
+      </div>
+    </form>
+  </app-modal>
+}
