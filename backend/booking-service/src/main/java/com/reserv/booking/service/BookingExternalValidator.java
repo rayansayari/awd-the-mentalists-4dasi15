@@ -1,5 +1,9 @@
 package com.reserv.booking.service;
 
+import java.util.Optional;
+import java.util.function.Supplier;
+import com.reserv.booking.client.dto.ProviderPublicProfile;
+import lombok.extern.slf4j.Slf4j;
 import com.reserv.booking.client.CatalogueClient;
 import com.reserv.booking.client.ProviderClient;
 import com.reserv.booking.client.UserClient;
@@ -27,6 +31,7 @@ import java.util.List;
  * Orchestrateur des vérifications synchrones REST auprès du User Service,
  * du Service Catalogue et du Provider Service.
  */
+@Slf4j
 @Service
 public class BookingExternalValidator {
 
@@ -47,9 +52,12 @@ public class BookingExternalValidator {
         this.validationEnabled = validationEnabled;
     }
 
+    /**
+     * Le prix vient toujours du Service Catalogue : celui envoyé par l'appelant est ignoré.
+     */
     public BigDecimal validateAndResolvePriceForCreate(BookingCreateRequest request) {
         if (!validationEnabled) {
-            return requirePrice(request.getTotalPrice());
+            return requirePrice(validateService(request.getServiceId()));
         }
 
         validateClient(request.getClientId());
@@ -61,18 +69,22 @@ public class BookingExternalValidator {
                 request.getEndTime()
         );
 
-        BigDecimal resolvedPrice = request.getTotalPrice() != null ? request.getTotalPrice() : service.getPrice();
-        return requirePrice(resolvedPrice);
+        return requirePrice(service);
     }
 
+    /**
+     * Le prix convenu à la réservation est conservé ; il n'est relu dans le catalogue que si la prestation change.
+     */
     public BigDecimal validateAndResolvePriceForUpdate(Booking existingBooking, BookingUpdateRequest request) {
-        if (!validationEnabled) {
-            return requirePrice(request.getTotalPrice());
-        }
-
         Long targetServiceId = request.getServiceId() != null
                 ? request.getServiceId()
                 : existingBooking.getServiceId();
+        boolean sameService = targetServiceId.equals(existingBooking.getServiceId());
+
+        if (!validationEnabled) {
+            return sameService ? existingBooking.getTotalPrice() : requirePrice(validateService(targetServiceId));
+        }
+
         CatalogServiceInfo service = validateService(targetServiceId);
 
         if (request.getStatus() != BookingStatus.CANCELLED) {
@@ -84,8 +96,7 @@ public class BookingExternalValidator {
             );
         }
 
-        BigDecimal resolvedPrice = request.getTotalPrice() != null ? request.getTotalPrice() : service.getPrice();
-        return requirePrice(resolvedPrice);
+        return sameService ? existingBooking.getTotalPrice() : requirePrice(service);
     }
 
     private void validateClient(Long clientId) {
@@ -140,10 +151,38 @@ public class BookingExternalValidator {
         }
     }
 
-    private BigDecimal requirePrice(BigDecimal price) {
-        if (price == null) {
-            throw new InvalidBookingException("Le prix total est obligatoire");
+    private BigDecimal requirePrice(CatalogServiceInfo service) {
+        if (service.getPrice() == null) {
+            throw new InvalidBookingException("La prestation " + service.getId() + " n'a pas de prix dans le catalogue");
         }
-        return price;
+        return service.getPrice();
+    }
+
+    /**
+     * Nom affichable du prestataire. Une panne ne bloque pas la réservation : le nom reste alors vide.
+     */
+    public Optional<String> findProviderName(Long providerId) {
+        return findNameQuietly("prestataire", providerId,
+                () -> providerClient.findPublicProfile(providerId).map(ProviderPublicProfile::professionalName));
+    }
+
+    /**
+     * Nom affichable de la prestation. Une panne ne bloque pas la réservation : le nom reste alors vide.
+     */
+    public Optional<String> findServiceName(Long serviceId) {
+        return findNameQuietly("prestation", serviceId,
+                () -> catalogueClient.findServiceById(serviceId).map(CatalogServiceInfo::getName));
+    }
+
+    private Optional<String> findNameQuietly(String label, Long id, Supplier<Optional<String>> lookup) {
+        if (!validationEnabled) {
+            return Optional.empty();
+        }
+        try {
+            return lookup.get();
+        } catch (RuntimeException ex) {
+            log.warn("Nom introuvable pour {} {} : {}", label, id, ex.getMessage());
+            return Optional.empty();
+        }
     }
 }

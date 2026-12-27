@@ -83,6 +83,8 @@ class ProviderServiceIntegrationTest {
 
         UserInfo providerUser = new UserInfo(42L, "Sami", "Trabelsi", "sami@servicehub.tn", "PROVIDER", null);
         when(userFeignClient.getUserById(42L)).thenReturn(providerUser);
+        when(userFeignClient.getPublicProfiles(java.util.List.of(42L)))
+                .thenReturn(java.util.List.of(new com.awd.provider.client.UserPublicProfile(42L, "Sami", "Trabelsi")));
 
         CatalogServiceDto catalogService = new CatalogServiceDto(
                 1L, "Plomberie", "Reparation fuites", BigDecimal.valueOf(60), 60, 10L, "Available", LocalDateTime.now());

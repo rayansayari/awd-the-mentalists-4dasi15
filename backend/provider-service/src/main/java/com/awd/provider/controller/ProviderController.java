@@ -43,6 +43,12 @@ public class ProviderController {
         return providerService.getAll();
     }
 
+    /** Annuaire des prestataires actifs, pour tout utilisateur connecte. */
+    @GetMapping("/public")
+    public List<ProviderPublicProfileResponse> getPublicProviders() {
+        return providerService.getPublicProviders();
+    }
+
     @GetMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN') or (hasRole('PROVIDER') and @providerSecurity.isOwner(#id, authentication))")
     public ProviderResponse getById(@PathVariable Long id) {

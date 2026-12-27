@@ -23,9 +23,9 @@ public class GatewayConfig {
                 .route("review-service", r -> r
                         .path("/api/reviews/**")
                         .uri("lb://review-service"))
-                .route("service-service", r -> r
-                        .path("/api/services/**")
-                        .uri("lb://service-service"))
+                .route("catalogue-service", r -> r
+                        .path("/api/services/**", "/api/categories/**")
+                        .uri("lb://catalogue-service"))
                 .route("payment-service", r -> r
                         .path("/api/payments/**")
                         .uri("lb://payment-service"))

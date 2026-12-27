@@ -1,5 +1,7 @@
 package com.awd.monolith.user.service;
 
+import com.awd.monolith.user.dto.PublicProfileResponse;
+import java.util.Collection;
 import com.awd.monolith.user.dto.UpdatePasswordRequest;
 import com.awd.monolith.user.dto.UpdateUserRequest;
 import com.awd.monolith.user.dto.UserResponse;
@@ -54,6 +56,16 @@ public class UserService {
     public List<UserResponse> findAll() {
         return userRepository.findAll().stream()
                 .map(UserResponse::from)
+                .toList();
+    }
+
+    /**
+     * Public identity of the given professionals. Ids of clients and admins are ignored.
+     */
+    @Transactional(readOnly = true)
+    public List<PublicProfileResponse> findPublicProfiles(Collection<Long> ids) {
+        return userRepository.findByIdInAndRole(ids, Role.PROVIDER).stream()
+                .map(PublicProfileResponse::from)
                 .toList();
     }
 

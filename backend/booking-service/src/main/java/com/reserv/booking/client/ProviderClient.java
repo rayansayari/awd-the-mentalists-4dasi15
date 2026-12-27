@@ -1,5 +1,6 @@
 package com.reserv.booking.client;
 
+import com.reserv.booking.client.dto.ProviderPublicProfile;
 import com.reserv.booking.client.dto.ProviderBookingInfo;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -26,6 +27,17 @@ public class ProviderClient {
                 "/api/providers/{id}/booking-info",
                 false,
                 ProviderBookingInfo.class,
+                providerId
+        );
+    }
+
+    public Optional<ProviderPublicProfile> findPublicProfile(Long providerId) {
+        return RemoteClientSupport.getForOptional(
+                restClient,
+                "Provider Service",
+                "/api/providers/{id}/public-profile",
+                true,
+                ProviderPublicProfile.class,
                 providerId
         );
     }

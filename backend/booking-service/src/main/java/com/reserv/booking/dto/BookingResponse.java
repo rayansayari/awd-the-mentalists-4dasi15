@@ -27,6 +27,8 @@ public class BookingResponse {
     private Long clientId;
     private Long providerId;
     private Long serviceId;
+    private String providerName;
+    private String serviceName;
     private LocalDate bookingDate;
     private LocalTime startTime;
     private LocalTime endTime;

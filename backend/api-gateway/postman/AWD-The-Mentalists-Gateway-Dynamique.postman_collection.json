@@ -7536,7 +7536,7 @@
           ]
         },
         {
-          "name": "Gateway -> service-service : services (200)",
+          "name": "Gateway -> catalogue-service : services (200)",
           "request": {
             "method": "GET",
             "header": [],

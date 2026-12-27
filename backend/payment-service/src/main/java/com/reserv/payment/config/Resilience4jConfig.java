@@ -26,8 +26,10 @@ public class Resilience4jConfig {
                         .minimumNumberOfCalls(4)
                         .failureRateThreshold(50)
                         .waitDurationInOpenState(Duration.ofSeconds(10))
-                        // Un 404 est une réponse métier normale, pas une panne
+                        // 401, 403 et 404 sont des réponses métier normales, pas des pannes
                         .ignoreExceptions(FeignException.NotFound.class,
+                                FeignException.Unauthorized.class,
+                                FeignException.Forbidden.class,
                                 RemoteResourceNotFoundException.class)
                         .build())
                 .build());
