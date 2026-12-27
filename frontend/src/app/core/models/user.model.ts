@@ -46,12 +46,13 @@ export interface UpdatePasswordRequest {
   newPassword: string;
 }
 
-/** Claims écrits par `JwtService` (user-service). */
+/** Claims écrits dans le jeton JWT Keycloak. */
 export interface JwtClaims {
   sub?: string;
   id?: number;
   email?: string;
   role?: Role;
+  realm_access?: { roles?: string[] };
   iat?: number;
   exp?: number;
 }

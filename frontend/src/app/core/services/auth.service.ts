@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { DOCUMENT, Injectable, computed, effect, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Observable, defer, finalize, firstValueFrom, from, map, shareReplay, tap } from 'rxjs';
 import { AuthResponse, LoginRequest, RegisterRequest, Role, User } from '../models';
@@ -15,23 +15,43 @@ const HOME: Record<Role, string> = {
   ADMIN: '/admin',
 };
 
+const SESSION_CHECK_MS = 5_000;
+const AUTH_CHANNEL = 'servicehub.auth';
+
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly storage = inject(TokenStorage);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
+  private readonly document = inject(DOCUMENT);
 
   private readonly session = signal<Session | null>(this.storage.read());
   private refreshing: Observable<Session> | null = null;
+  private checkingSession = false;
+  private readonly channel =
+    typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(AUTH_CHANNEL) : null;
 
   readonly user = computed<User | null>(() => this.session()?.user ?? null);
   readonly accessToken = computed(() => this.session()?.accessToken ?? null);
   readonly isLoggedIn = computed(() => this.session() !== null);
-  /** Le rôle vient du claim `role` du jeton, celui que le backend contrôle. */
+  /** Le rôle vient du claim `role` (ou `realm_access.roles` de Keycloak) du jeton, celui que le backend contrôle. */
   readonly role = computed<Role | null>(() => {
     const session = this.session();
-    return session ? (decodeJwt(session.accessToken)?.role ?? null) : null;
+    if (!session) {
+      return null;
+    }
+    const claims = decodeJwt(session.accessToken);
+    if (claims?.role) {
+      return claims.role;
+    }
+    const realmRoles = claims?.realm_access?.roles ?? [];
+    for (const candidate of ['ADMIN', 'PROVIDER', 'CLIENT'] as const) {
+      if (realmRoles.includes(candidate)) {
+        return candidate;
+      }
+    }
+    return null;
   });
   readonly homeUrl = computed(() => {
     const role = this.role();
@@ -39,7 +59,7 @@ export class AuthService {
   });
 
   constructor() {
-    // Une connexion ou une déconnexion dans un autre onglet s'applique ici aussi.
+    // Une connexion ou une déconnexion dans un autre onglet (localStorage) s'applique ici aussi.
     window.addEventListener('storage', (event) => {
       if (event.key === SESSION_KEY || event.key === null) {
         const wasLoggedIn = this.isLoggedIn();
@@ -48,6 +68,34 @@ export class AuthService {
           void this.router.navigateByUrl('/connexion');
         }
       }
+    });
+
+    // Synchronise aussi « Déconnecter tous mes appareils » entre onglets utilisant sessionStorage.
+    this.channel?.addEventListener('message', (event: MessageEvent<{ type?: string; userId?: number }>) => {
+      if (event.data?.type === 'logout-all' && this.user()?.id === event.data.userId) {
+        this.expire();
+      }
+    });
+
+    // Détecte une révocation distante (ex. logout-all depuis un autre appareil ou navigateur)
+    // même lorsque l'utilisateur ne clique pas dans cet onglet.
+    effect((onCleanup) => {
+      if (!this.isLoggedIn()) {
+        return;
+      }
+      const verify = () => {
+        if (this.document.visibilityState === 'visible') {
+          this.verifySessionActive();
+        }
+      };
+      const timer = setInterval(verify, SESSION_CHECK_MS);
+      window.addEventListener('focus', verify);
+      this.document.addEventListener('visibilitychange', verify);
+      onCleanup(() => {
+        clearInterval(timer);
+        window.removeEventListener('focus', verify);
+        this.document.removeEventListener('visibilitychange', verify);
+      });
     });
   }
 
@@ -102,9 +150,13 @@ export class AuthService {
   }
 
   logoutEverywhere(): Observable<void> {
+    const userId = this.user()?.id;
     return this.http.post<void>(`${API.auth}/logout-all`, {}).pipe(
       tap(() => {
         this.clear();
+        if (userId !== undefined) {
+          this.channel?.postMessage({ type: 'logout-all', userId });
+        }
         void this.router.navigateByUrl('/connexion');
       }),
     );
@@ -126,6 +178,17 @@ export class AuthService {
     if (session) {
       this.session.set(this.storage.write({ ...session, user }));
     }
+  }
+
+  private verifySessionActive(): void {
+    if (!this.isLoggedIn() || this.checkingSession) {
+      return;
+    }
+    this.checkingSession = true;
+    this.http
+      .get<User>(`${API.users}/me`)
+      .pipe(finalize(() => (this.checkingSession = false)))
+      .subscribe({ error: () => undefined });
   }
 
   private open(response: AuthResponse, remember?: boolean): Session {
@@ -165,4 +228,3 @@ function withLock<T>(task: () => Promise<T>): Promise<T> {
     ? (navigator.locks.request('servicehub.refresh', task) as Promise<T>)
     : task();
 }
-

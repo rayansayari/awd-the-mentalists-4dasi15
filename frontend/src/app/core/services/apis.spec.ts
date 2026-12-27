@@ -41,11 +41,11 @@ describe('services API', () => {
     });
   });
 
-  it('identifient l’auteur d’un avis à partir de la session', () => {
+  it('n’envoie plus les en-têtes X-User-Id / X-User-Role au review-service (authentification via JWT)', () => {
     TestBed.inject(ReviewApi).byClient(7).subscribe();
     const { headers } = http.expectOne(`${API.reviews}/client/7`).request;
-    expect(headers.get('X-User-Id')).toBe('7');
-    expect(headers.get('X-User-Role')).toBe('CLIENT');
+    expect(headers.has('X-User-Id')).toBe(false);
+    expect(headers.has('X-User-Role')).toBe(false);
   });
 
   it('lisent un 404 « aucun avis » ou « aucune notification » comme une liste vide', () => {

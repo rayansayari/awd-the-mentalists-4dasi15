@@ -1,4 +1,4 @@
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, of, throwError } from 'rxjs';
 import {
@@ -10,19 +10,17 @@ import {
 } from '../models';
 import { toApiError } from '../utils/api-error';
 import { API } from './api-base';
-import { AuthService } from './auth.service';
 
 /**
- * Le review-service identifie l'appelant par les en-têtes `X-User-Id` et `X-User-Role`.
- * Le jeton JWT est aussi envoyé (intercepteur) : le service le relaie au booking-service.
+ * Le review-service identifie l'appelant via le jeton JWT Keycloak
+ * ajouté automatiquement par `authInterceptor` (`Authorization: Bearer ...`).
  */
 @Injectable({ providedIn: 'root' })
 export class ReviewApi {
   private readonly http = inject(HttpClient);
-  private readonly auth = inject(AuthService);
 
   create(request: ReviewCreateRequest): Observable<Review> {
-    return this.http.post<Review>(API.reviews, request, { headers: this.identity() });
+    return this.http.post<Review>(API.reviews, request);
   }
 
   /** Avis publiés ; liste vide si le prestataire n'a jamais été noté (404 côté backend). */
@@ -40,33 +38,24 @@ export class ReviewApi {
   }
 
   byClient(clientId: number): Observable<Review[]> {
-    return this.http.get<Review[]>(`${API.reviews}/client/${clientId}`, { headers: this.identity() });
+    return this.http.get<Review[]>(`${API.reviews}/client/${clientId}`);
   }
 
   eligibility(bookingId: number): Observable<ReviewEligibility> {
-    return this.http.get<ReviewEligibility>(`${API.reviews}/booking/${bookingId}/eligibility`, {
-      headers: this.identity(),
-    });
+    return this.http.get<ReviewEligibility>(`${API.reviews}/booking/${bookingId}/eligibility`);
   }
 
   update(id: number, request: ReviewUpdateRequest): Observable<Review> {
-    return this.http.put<Review>(`${API.reviews}/${id}`, request, { headers: this.identity() });
+    return this.http.put<Review>(`${API.reviews}/${id}`, request);
   }
 
   delete(id: number): Observable<void> {
-    return this.http.delete<void>(`${API.reviews}/${id}`, { headers: this.identity() });
+    return this.http.delete<void>(`${API.reviews}/${id}`);
   }
 
   /** ADMIN. */
   hide(id: number): Observable<Review> {
-    return this.http.patch<Review>(`${API.reviews}/${id}/hide`, {}, { headers: this.identity() });
-  }
-
-  private identity(): HttpHeaders {
-    return new HttpHeaders({
-      'X-User-Id': String(this.auth.userId()),
-      'X-User-Role': this.auth.role() ?? '',
-    });
+    return this.http.patch<Review>(`${API.reviews}/${id}/hide`, {});
   }
 }
 
