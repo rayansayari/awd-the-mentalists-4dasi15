@@ -34,15 +34,38 @@ services:
     environment:
       MYSQL_DATABASE: reservation
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
-      MYSQL_USER: ${DB_USERNAME}
-      MYSQL_PASSWORD: ${DB_PASSWORD}
       #je change au lieu de "127.0.0.1:3306:3306" je met "127.0.0.1:3307:3306"
     ports:
       - "127.0.0.1:3307:3306"
     volumes:
       - mysql_data:/var/lib/mysql
+      - ./db/mysql-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u $$MYSQL_USER -p$$MYSQL_PASSWORD"]
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -u root --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  mariadb:
+    image: mariadb:11.4
+    container_name: mariadb
+    restart: unless-stopped
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    env_file:
+      - ./.env
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
+      MARIADB_ROOT_HOST: "%"
+    ports:
+      - "127.0.0.1:3308:3306"
+    volumes:
+      - mariadb_data:/var/lib/mysql
+      - ./db/mariadb-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MARIADB_ROOT_PASSWORD\" mariadb-admin ping -h 127.0.0.1 -u root --silent"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -104,6 +127,10 @@ services:
       - ./.env
     environment:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/reservation?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
+      DB_USERNAME: root
+      DB_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_RABBITMQ_PORT: 5672
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
@@ -163,7 +190,7 @@ services:
     depends_on:
       eureka-server:
         condition: service_healthy
-      mysql:
+      mariadb:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
@@ -172,10 +199,12 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: integration
 
-      DB_URL: jdbc:mariadb://mysql:3306/catalogue_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false
+      DB_URL: jdbc:mariadb://mariadb:3306/catalogue_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false
       DB_USERNAME: root
       DB_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
-      SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT: org.hibernate.dialect.MySQLDialect
+      SPRING_DATASOURCE_URL: jdbc:mariadb://mariadb:3306/catalogue_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
 
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
@@ -234,15 +263,19 @@ services:
     depends_on:
       eureka-server:
         condition: service_healthy
-      mysql:
+      mariadb:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
     environment:
-      SPRING_DATASOURCE_URL: jdbc:mariadb://mysql:3306/payment_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false
+      DB_HOST: mariadb
+      DB_PORT: 3306
+      DB_NAME: payment_db
       DB_USERNAME: root
       DB_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
-      SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT: org.hibernate.dialect.MySQLDialect
+      SPRING_DATASOURCE_URL: jdbc:mariadb://mariadb:3306/payment_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
@@ -264,7 +297,7 @@ services:
     depends_on:
       eureka-server:
         condition: service_healthy
-      mysql:
+      mariadb:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
@@ -273,9 +306,12 @@ services:
     environment:
       SERVER_PORT: 8084
 
-      DB_URL: jdbc:mariadb://mysql:3306/booking_db?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true
+      DB_URL: jdbc:mariadb://mariadb:3306/booking_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false
       DB_USERNAME: root
       DB_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
+      SPRING_DATASOURCE_URL: jdbc:mariadb://mariadb:3306/booking_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
 
       EUREKA_URI: http://eureka-server:8761/eureka/
       EUREKA_PREFER_IP: "true"
@@ -288,10 +324,11 @@ services:
       BOOKING_SYNC_VALIDATION_ENABLED: "true"
       USER_SERVICE_URL: http://user-service:8081
       PROVIDER_SERVICE_URL: http://provider-service:8083
-      CATALOGUE_SERVICE_URL: http://host.docker.internal:8082
+      CATALOGUE_SERVICE_URL: http://catalogue-service:8082
     ports:
       - "8084:8084"
 
 volumes:
   mysql_data:
+  mariadb_data:
   rabbitmq_data:
