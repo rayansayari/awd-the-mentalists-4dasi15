@@ -192,6 +192,16 @@ La même chose en ligne de commande :
 npx newman run backend/Postman/AWD-All-Microservices.postman_collection.json --env-var adminEmail=admin@demo.tn --env-var adminPassword=VOTRE_MOT_DE_PASSE
 ```
 
+### Automatiquement, avec GitHub Actions (CI/CD)
+
+À chaque `push` et à chaque Pull Request vers `main`, GitHub lance le fichier [`.github/workflows/ci.yml`](.github/workflows/ci.yml) :
+
+1. les tests des 7 microservices, de la Gateway et d'Eureka, en parallèle ;
+2. les tests et la construction du frontend Angular ;
+3. si tout a réussi, la construction des 9 images Docker.
+
+Le résultat est visible dans l'onglet **Actions** du dépôt et en bas de chaque Pull Request. Quand les tests d'un service Maven échouent, leurs rapports sont téléchargeables pendant 7 jours sur la page de l'exécution. Aucun vrai mot de passe n'est utilisé : la configuration vient de `backend/.env.example`. Le projet n'est pas déployé automatiquement.
+
 ## Adresses utiles
 
 | Adresse | Contenu |
