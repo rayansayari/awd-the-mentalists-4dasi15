@@ -16,7 +16,7 @@ import java.time.LocalTime;
 
 /**
  * DTO utilisé lors de la création d'une réservation.
- * {@code totalPrice} est optionnel si la validation synchrone via le Service Catalogue est active.
+ * {@code totalPrice} est accepté pour compatibilité mais ignoré : le prix vient du Service Catalogue.
  */
 @Getter
 @Setter

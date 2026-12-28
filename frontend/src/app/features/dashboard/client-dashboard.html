@@ -1,0 +1,73 @@
+<app-page-header [title]="'Bonjour ' + (auth.user()?.name ?? '')">
+  <a class="btn" routerLink="/client/catalogue">Réserver un service</a>
+</app-page-header>
+
+@if (data.error(); as error) {
+  <app-error [error]="error" (retry)="data.load()" />
+} @else if (view(); as view) {
+  @if (!view.total) {
+    <app-empty icon="calendar" title="Votre première réservation commence ici" text="Choisissez un service, un prestataire et un créneau.">
+      <a class="btn" routerLink="/client/catalogue">Voir le catalogue</a>
+    </app-empty>
+  } @else {
+    <div class="stack">
+      <div class="grid-tiles">
+        <app-stat icon="calendar" label="À venir" [value]="view.upcoming" link="/client/reservations" />
+        <app-stat icon="clock" label="En attente" [value]="view.waiting" link="/client/reservations" />
+        <app-stat icon="circle-check" label="Terminées" [value]="view.done" link="/client/reservations" />
+        <app-stat icon="wallet" label="Payé" [value]="view.spent === null ? 'Indisponible' : money(view.spent)" link="/client/paiements" />
+      </div>
+      <div class="grid-2 even">
+        <section class="card">
+          <h2>Prochains rendez-vous</h2>
+          <ul class="list">
+            @for (booking of view.next; track booking.id) {
+              <li class="line">
+                <div>
+                  <a class="strong" [routerLink]="['/client/reservations', booking.id]">{{ serviceName(booking) }}</a><br />
+                  <span class="muted">{{ booking.bookingDate | day }} à {{ booking.startTime | hour }}, {{ providerName(booking) }}</span>
+                </div>
+                <app-status kind="booking" [value]="booking.status" />
+              </li>
+            } @empty {
+              <li class="muted">Aucun rendez-vous prévu.</li>
+            }
+          </ul>
+        </section>
+        <section class="card">
+          <h2>À faire</h2>
+          <ul class="list">
+            @for (booking of view.toPay.slice(0, 3); track booking.id) {
+              <li class="line">
+                <div><strong>{{ serviceName(booking) }}</strong><br /><span class="muted">{{ booking.totalPrice | money }} à payer</span></div>
+                <a class="btn btn-small" [routerLink]="['/client/reservations', booking.id, 'payer']">Payer</a>
+              </li>
+            }
+            @for (booking of view.toReview.slice(0, 3); track booking.id) {
+              <li class="line">
+                <div><strong>{{ serviceName(booking) }}</strong><br /><span class="muted">Service terminé, avis attendu</span></div>
+                <a class="btn btn-quiet btn-small" [routerLink]="['/client/reservations', booking.id]">Donner mon avis</a>
+              </li>
+            }
+            @if (view.paymentsDown) {
+              <li class="muted">Le service de paiement ne répond pas pour le moment.</li>
+            } @else if (!view.toPay.length && !view.toReview.length) {
+              <li class="muted">Rien à payer, rien à évaluer.</li>
+            }
+          </ul>
+        </section>
+      </div>
+      @if (!view.paymentsDown) {
+        <app-chart
+          title="Vos paiements par mois"
+          unit="Montant payé"
+          [points]="view.spentByMonth"
+          [format]="money"
+          emptyText="Aucun paiement sur les six derniers mois."
+        />
+      }
+    </div>
+  }
+} @else {
+  <div class="stack"><app-skeleton kind="tiles" /><app-skeleton kind="block" /></div>
+}

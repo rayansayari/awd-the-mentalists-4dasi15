@@ -40,6 +40,12 @@ spring:
         max-attempts: 3
         multiplier: 2.0
 
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8080/realms/servicehub/protocol/openid-connect/certs}
+
   cloud:
     openfeign:
       client:
@@ -59,10 +65,6 @@ service-catalog:
 logging:
   level:
     com.awd.provider.client: DEBUG
-
-jwt:
-  secret: ${JWT_SECRET}
-  issuer: ${JWT_ISSUER:}
 
 app:
   rabbitmq:
@@ -87,7 +89,7 @@ user-service:
   url: ${USER_SERVICE_URL:http://localhost:8081}
 
 service-catalog:
-  url: ${SERVICE_CATALOG_URL:http://localhost:8092}
+  url: ${SERVICE_CATALOG_URL:http://localhost:8082}
 
 eureka:
   client:

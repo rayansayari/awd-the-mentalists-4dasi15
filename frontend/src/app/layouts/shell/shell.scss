@@ -1,0 +1,229 @@
+:host {
+  --door: var(--door-client);
+  display: grid;
+  grid-template-columns: 15.5rem minmax(0, 1fr);
+  min-block-size: 100dvh;
+}
+:host([data-space='provider']) {
+  --door: var(--door-provider);
+}
+:host([data-space='admin']) {
+  --door: var(--door-admin);
+}
+
+.skip {
+  position: fixed;
+  inset-block-start: -4rem;
+  inset-inline-start: 1rem;
+  z-index: 50;
+  padding: 0.6rem 1rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+  &:focus {
+    inset-block-start: 1rem;
+  }
+}
+
+aside {
+  --logo-cut: var(--door);
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  block-size: 100dvh;
+  padding: 1.4rem 0.9rem 1rem;
+  color: #fff;
+  // Porte cloutée : une rangée de clous le long du chambranle.
+  background:
+    radial-gradient(circle, rgb(255 255 255 / 0.32) 1.6px, transparent 2px) right 0.05rem top 0 / 0.9rem 1.15rem repeat-y,
+    var(--door);
+  overflow-y: auto;
+}
+.brand {
+  padding-inline: 0.6rem;
+  color: #fff;
+  text-decoration: none;
+}
+.space {
+  padding: 0.35rem 0.6rem 1.4rem;
+  color: rgb(255 255 255 / 0.78);
+  font-size: 0.9rem;
+}
+nav {
+  display: grid;
+  gap: 0.2rem;
+  flex: 1;
+  align-content: start;
+}
+nav a,
+.out {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.6rem 0.75rem;
+  margin-inline-end: 0.6rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: rgb(255 255 255 / 0.86);
+  font: 550 0.97rem/1.3 var(--font-body);
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+  &:hover {
+    background: rgb(255 255 255 / 0.1);
+    color: #fff;
+  }
+  &:focus-visible {
+    outline-color: #fff;
+  }
+}
+nav a.active {
+  background: #fff;
+  color: #16223a;
+}
+.out {
+  margin-block-start: 1rem;
+}
+
+.page {
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+}
+header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-block-size: 4rem;
+  padding: 0.5rem clamp(1rem, 3vw, 2.25rem);
+  // Pas de backdrop-filter : il enfermerait les voiles en position fixe des menus.
+  background: var(--ground);
+  border-block-end: 1px solid var(--line);
+}
+.grow {
+  flex: 1;
+}
+.burger {
+  display: none;
+}
+main {
+  inline-size: 100%;
+  max-inline-size: 78rem;
+  margin-inline: auto;
+  padding: 1.9rem clamp(1rem, 3vw, 2.25rem) 4rem;
+  outline: none;
+}
+
+.user {
+  position: relative;
+  > button {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.25rem 0.5rem 0.25rem 0.25rem;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--ink);
+    font: 600 0.95rem/1.2 var(--font-body);
+    cursor: pointer;
+    &:hover {
+      background: var(--surface-2);
+    }
+  }
+}
+.menu {
+  position: absolute;
+  inset-block-start: calc(100% + 0.5rem);
+  inset-inline-end: 0;
+  z-index: 42;
+  display: grid;
+  min-inline-size: 15rem;
+  padding: 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  animation: drop 0.16s ease-out;
+  p {
+    padding: 0.5rem 0.7rem;
+    color: var(--ink-3);
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
+  }
+  a,
+  button {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.6rem 0.7rem;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+    &:hover {
+      background: var(--surface-2);
+    }
+  }
+}
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 39;
+  background: rgb(8 14 28 / 0.5);
+}
+.veil.clear {
+  background: none;
+  z-index: 41;
+}
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@media (max-width: 62rem) {
+  :host {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  aside {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: min(17rem, 84vw);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 0.25s ease, visibility 0.25s;
+  }
+  aside.open {
+    transform: none;
+    visibility: visible;
+  }
+  .burger {
+    display: inline-grid;
+  }
+}
+@media (max-width: 40rem) {
+  .who {
+    display: none;
+  }
+}
+@media print {
+  :host {
+    display: block;
+  }
+  aside,
+  header {
+    display: none;
+  }
+}

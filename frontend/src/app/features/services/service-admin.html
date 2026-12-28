@@ -1,0 +1,132 @@
+<app-page-header title="Services" text="Le catalogue que voient les clients.">
+  <button type="button" class="btn" [disabled]="!data.data()?.categories?.length" (click)="edit(null)"><app-icon name="plus" />Ajouter un service</button>
+</app-page-header>
+
+@if (data.error(); as error) {
+  <app-error [error]="error" (retry)="data.load()" />
+} @else if (data.data(); as content) {
+  @if (!content.categories.length) {
+    <app-empty icon="tag" title="Créez d'abord une catégorie" text="Chaque service appartient à une catégorie.">
+      <a class="btn" routerLink="/admin/categories">Gérer les catégories</a>
+    </app-empty>
+  } @else {
+    <div class="toolbar">
+      <label class="search">
+        <span class="sr-only">Rechercher un service</span>
+        <app-icon name="search" />
+        <input type="search" placeholder="Rechercher un service" [value]="query()" (input)="search($any($event.target).value)" />
+      </label>
+      <label>
+        <span class="sr-only">Catégorie</span>
+        <select (change)="filter($any($event.target).value)">
+          <option value="">Toutes les catégories</option>
+          @for (item of content.categories; track item.id) {
+            <option [value]="item.id">{{ item.name }}</option>
+          }
+        </select>
+      </label>
+    </div>
+    @if (visible().length) {
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th scope="col">Service</th>
+              <th scope="col">Catégorie</th>
+              <th scope="col">Durée</th>
+              <th scope="col" class="end">Prix</th>
+              <th scope="col">État</th>
+              <th scope="col"><span class="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (service of visible(); track service.id) {
+              <tr>
+                <td class="strong">{{ service.name }}</td>
+                <td data-label="Catégorie">{{ categoryNames().get(service.categoryId) ?? '–' }}</td>
+                <td data-label="Durée" class="num">{{ service.duration | duration }}</td>
+                <td data-label="Prix" class="end num">{{ service.price | money }}</td>
+                <td data-label="État"><app-status kind="service" [value]="service.status" /></td>
+                <td>
+                  <div class="row-actions">
+                    <button
+                      type="button"
+                      class="icon-btn"
+                      [attr.aria-label]="(service.status === 'Available' ? 'Rendre indisponible : ' : 'Rendre disponible : ') + service.name"
+                      [title]="service.status === 'Available' ? 'Rendre indisponible' : 'Rendre disponible'"
+                      (click)="toggle(service)"
+                    >
+                      <app-icon [name]="service.status === 'Available' ? 'eye-off' : 'eye'" />
+                    </button>
+                    <button type="button" class="icon-btn" [attr.aria-label]="'Modifier ' + service.name" title="Modifier" (click)="edit(service)">
+                      <app-icon name="pencil" />
+                    </button>
+                    <button type="button" class="icon-btn icon-danger" [attr.aria-label]="'Supprimer ' + service.name" title="Supprimer" (click)="remove(service)">
+                      <app-icon name="trash" />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <app-pager [total]="results().length" [(page)]="page" />
+    } @else {
+      <app-empty icon="wrench" [title]="content.services.length ? 'Aucun service ne correspond' : 'Le catalogue est vide'" />
+    }
+  }
+} @else {
+  <app-skeleton [count]="8" />
+}
+
+@if (editing() !== undefined) {
+  <app-modal [title]="editing() ? 'Modifier le service' : 'Ajouter un service'" (closed)="editing.set(undefined)">
+    <form class="form" [formGroup]="form" (ngSubmit)="save()">
+      @if (error(); as failure) {
+        <p class="form-error" role="alert">{{ failure.message }}</p>
+      }
+      <label class="field"><span>Nom</span><input formControlName="name" /><app-field-error [control]="form.controls.name" /></label>
+      <label class="field">
+        <span>Description (facultatif)</span>
+        <textarea rows="3" formControlName="description"></textarea>
+        <app-field-error [control]="form.controls.description" />
+      </label>
+      <div class="form-row">
+        <label class="field">
+          <span>Prix (DT)</span>
+          <input type="number" min="0" step="0.001" formControlName="price" />
+          <app-field-error [control]="form.controls.price" />
+        </label>
+        <label class="field">
+          <span>Durée (minutes)</span>
+          <input type="number" min="1" step="1" formControlName="duration" />
+          <app-field-error [control]="form.controls.duration" />
+        </label>
+      </div>
+      <div class="form-row">
+        <label class="field">
+          <span>Catégorie</span>
+          <select formControlName="categoryId">
+            <option value="" disabled>Choisir</option>
+            @for (item of data.data()?.categories; track item.id) {
+              <option [value]="item.id">{{ item.name }}</option>
+            }
+          </select>
+          <app-field-error [control]="form.controls.categoryId" />
+        </label>
+        <label class="field">
+          <span>État</span>
+          <select formControlName="status">
+            <option value="Available">Disponible</option>
+            <option value="Inavailable">Indisponible</option>
+          </select>
+        </label>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-quiet" (click)="editing.set(undefined)">Abandonner</button>
+        <button type="submit" class="btn" [disabled]="busy()">{{ editing() ? 'Enregistrer' : 'Ajouter le service' }}</button>
+      </div>
+    </form>
+  </app-modal>
+}

@@ -1,0 +1,98 @@
+<app-page-header title="Utilisateurs" />
+
+@if (users.error(); as error) {
+  <app-error [error]="error" (retry)="users.load()" />
+} @else if (users.data()) {
+  <div class="toolbar">
+    <div class="segments" role="group" aria-label="Rôle">
+      @for (item of tabs; track item.label) {
+        <button type="button" [attr.aria-pressed]="tab() === item.value" (click)="filter(item.value)">
+          {{ item.label }} <span>{{ counts().get(item.value) }}</span>
+        </button>
+      }
+    </div>
+    <label class="search">
+      <span class="sr-only">Rechercher un utilisateur</span>
+      <app-icon name="search" />
+      <input type="search" placeholder="Nom ou e-mail" [value]="query()" (input)="search($any($event.target).value)" />
+    </label>
+  </div>
+  @if (visible().length) {
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th scope="col">Utilisateur</th>
+            <th scope="col">Rôle</th>
+            <th scope="col">Inscription</th>
+            <th scope="col"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (user of visible(); track user.id) {
+            <tr>
+              <td>
+                <div class="person">
+                  <app-avatar [name]="user.name + ' ' + user.lastname" [image]="user.imageUrl" [size]="38" />
+                  <div>
+                    <strong>{{ user.name }} {{ user.lastname }}{{ user.id === myId ? ' (vous)' : '' }}</strong>
+                    <small>{{ user.email }}</small>
+                  </div>
+                </div>
+              </td>
+              <td data-label="Rôle"><app-status kind="role" [value]="user.role" /></td>
+              <td data-label="Inscription" class="num">{{ user.createdAt.slice(0, 10) | day }}</td>
+              <td>
+                <div class="row-actions">
+                  <button type="button" class="icon-btn" [attr.aria-label]="'Modifier ' + user.name + ' ' + user.lastname" title="Modifier" (click)="edit(user)">
+                    <app-icon name="pencil" />
+                  </button>
+                  @if (user.id !== myId) {
+                    <button type="button" class="icon-btn icon-danger" [attr.aria-label]="'Supprimer ' + user.name + ' ' + user.lastname" title="Supprimer" (click)="remove(user)">
+                      <app-icon name="trash" />
+                    </button>
+                  }
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <app-pager [total]="results().length" [(page)]="page" />
+  } @else {
+    <app-empty icon="users" title="Aucun utilisateur ne correspond" />
+  }
+} @else {
+  <app-skeleton [count]="8" />
+}
+
+@if (editing(); as user) {
+  <app-modal title="Modifier l'utilisateur" (closed)="editing.set(null)">
+    <form class="form" [formGroup]="form" (ngSubmit)="save()">
+      @if (error(); as failure) {
+        <p class="form-error" role="alert">{{ failure.message }}</p>
+      }
+      <div class="form-row">
+        <label class="field"><span>Prénom</span><input formControlName="name" /><app-field-error [control]="form.controls.name" /></label>
+        <label class="field"><span>Nom</span><input formControlName="lastname" /><app-field-error [control]="form.controls.lastname" /></label>
+      </div>
+      <label class="field"><span>E-mail</span><input type="email" formControlName="email" /><app-field-error [control]="form.controls.email" /></label>
+      <label class="field">
+        <span>Rôle</span>
+        <select formControlName="role">
+          <option value="CLIENT">Client</option>
+          <option value="PROVIDER">Prestataire</option>
+          <option value="ADMIN">Administrateur</option>
+        </select>
+        @if (user.id === myId) {
+          <span class="hint">Vous ne pouvez pas changer votre propre rôle.</span>
+        }
+      </label>
+      <div class="form-actions">
+        <button type="button" class="btn btn-quiet" (click)="editing.set(null)">Ne rien changer</button>
+        <button type="submit" class="btn" [disabled]="busy()">Enregistrer</button>
+      </div>
+    </form>
+  </app-modal>
+}

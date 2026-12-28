@@ -1,5 +1,7 @@
 package com.awd.monolith.user.controller;
 
+import com.awd.monolith.user.dto.PublicProfileResponse;
+import org.springframework.web.bind.annotation.RequestParam;
 import com.awd.monolith.user.dto.ChangeRoleRequest;
 import com.awd.monolith.user.dto.UpdatePasswordRequest;
 import com.awd.monolith.user.dto.UpdateUserRequest;
@@ -52,6 +54,11 @@ public class UserController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<UserResponse>> getAll() {
         return ResponseEntity.ok(userService.findAll());
+    }
+
+    @GetMapping("/public-profiles")
+    public ResponseEntity<List<PublicProfileResponse>> getPublicProfiles(@RequestParam List<Long> ids) {
+        return ResponseEntity.ok(userService.findPublicProfiles(ids));
     }
 
     @GetMapping("/{id}")

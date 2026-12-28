@@ -23,6 +23,7 @@ import com.reserv.payment.feignClient.BookingClient;
 import com.reserv.payment.repository.InvoiceRepository;
 import com.reserv.payment.repository.PaymentRepository;
 import com.reserv.payment.repository.RefundRepository;
+import com.reserv.payment.security.AuthenticatedUser;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -30,6 +31,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
 import java.time.Year;
@@ -63,6 +65,8 @@ class PaymentServiceImplTest {
     @InjectMocks
     private PaymentServiceImpl service;
 
+    private static final AuthenticatedUser CLIENT = new AuthenticatedUser(7L, "CLIENT", "Bearer client-7");
+
     // ---------- outils ----------
 
     private PaymentRequest request(String amount, String idempotencyKey) {
@@ -94,11 +98,11 @@ class PaymentServiceImplTest {
     @DisplayName("Créer un paiement valide -> SUCCEEDED + événement PaymentSucceeded")
     void createPayment_success() {
         when(paymentRepository.findByIdempotencyKey("key-1")).thenReturn(Optional.empty());
-        when(bookingClient.findById(101L)).thenReturn(pendingBooking(101L));
+        when(bookingClient.findById(CLIENT.authorization(), 101L)).thenReturn(pendingBooking(101L));
         when(paymentRepository.findByBookingId(101L)).thenReturn(Optional.empty());
         when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        PaymentResponse result = service.createPayment(request("25.000", "key-1"));
+        PaymentResponse result = service.createPayment(request("25.000", "key-1"), CLIENT);
 
         assertEquals(PaymentStatus.SUCCEEDED, result.status());
         assertEquals(new BigDecimal("25.000"), result.amount());
@@ -112,7 +116,7 @@ class PaymentServiceImplTest {
         Payment existing = payment(1L, PaymentStatus.SUCCEEDED, "25.000");
         when(paymentRepository.findByIdempotencyKey("key-1")).thenReturn(Optional.of(existing));
 
-        PaymentResponse result = service.createPayment(request("25.000", "key-1"));
+        PaymentResponse result = service.createPayment(request("25.000", "key-1"), CLIENT);
 
         assertEquals(1L, result.id());
         verify(paymentRepository, never()).save(any(Payment.class));
@@ -127,18 +131,18 @@ class PaymentServiceImplTest {
         when(paymentRepository.findByIdempotencyKey("key-1")).thenReturn(Optional.of(existing));
 
         assertThrows(ConflictException.class,
-                () -> service.createPayment(request("25.000", "key-1")));
+                () -> service.createPayment(request("25.000", "key-1"), CLIENT));
     }
 
     @Test
     @DisplayName("Réservation introuvable dans booking-service -> 404")
     void createPayment_bookingNotFound_throws404() {
         when(paymentRepository.findByIdempotencyKey("key-nf")).thenReturn(Optional.empty());
-        when(bookingClient.findById(101L))
+        when(bookingClient.findById(CLIENT.authorization(), 101L))
                 .thenThrow(new RemoteResourceNotFoundException("Not found", null));
 
         assertThrows(ResourceNotFoundException.class,
-                () -> service.createPayment(request("25.000", "key-nf")));
+                () -> service.createPayment(request("25.000", "key-nf"), CLIENT));
         verify(paymentRepository, never()).save(any(Payment.class));
         verifyNoInteractions(eventPublisher);
     }
@@ -147,11 +151,11 @@ class PaymentServiceImplTest {
     @DisplayName("booking-service en mode dégradé (fallback Resilience4j) -> 503")
     void createPayment_bookingFallback_throws503() {
         when(paymentRepository.findByIdempotencyKey("key-fb")).thenReturn(Optional.empty());
-        when(bookingClient.findById(101L))
+        when(bookingClient.findById(CLIENT.authorization(), 101L))
                 .thenReturn(new BookingDto(101L, null, null, null, null, null));
 
         assertThrows(RemoteServiceUnavailableException.class,
-                () -> service.createPayment(request("25.000", "key-fb")));
+                () -> service.createPayment(request("25.000", "key-fb"), CLIENT));
         verify(paymentRepository, never()).save(any(Payment.class));
         verifyNoInteractions(eventPublisher);
     }
@@ -160,11 +164,11 @@ class PaymentServiceImplTest {
     @DisplayName("Réservation annulée -> 409")
     void createPayment_bookingCancelled_throws409() {
         when(paymentRepository.findByIdempotencyKey("key-can")).thenReturn(Optional.empty());
-        when(bookingClient.findById(101L))
+        when(bookingClient.findById(CLIENT.authorization(), 101L))
                 .thenReturn(new BookingDto(101L, 7L, 12L, 3L, new BigDecimal("25.000"), "CANCELLED"));
 
         assertThrows(ConflictException.class,
-                () -> service.createPayment(request("25.000", "key-can")));
+                () -> service.createPayment(request("25.000", "key-can"), CLIENT));
         verify(paymentRepository, never()).save(any(Payment.class));
         verifyNoInteractions(eventPublisher);
     }
@@ -173,12 +177,12 @@ class PaymentServiceImplTest {
     @DisplayName("Paiement déjà réussi pour la réservation -> 409")
     void createPayment_bookingAlreadyPaid_conflict() {
         when(paymentRepository.findByIdempotencyKey("key-2")).thenReturn(Optional.empty());
-        when(bookingClient.findById(101L)).thenReturn(pendingBooking(101L));
+        when(bookingClient.findById(CLIENT.authorization(), 101L)).thenReturn(pendingBooking(101L));
         when(paymentRepository.findByBookingId(101L))
                 .thenReturn(Optional.of(payment(1L, PaymentStatus.SUCCEEDED, "25.000")));
 
         assertThrows(ConflictException.class,
-                () -> service.createPayment(request("25.000", "key-2")));
+                () -> service.createPayment(request("25.000", "key-2"), CLIENT));
         verify(paymentRepository, never()).save(any(Payment.class));
     }
 
@@ -186,12 +190,13 @@ class PaymentServiceImplTest {
     @DisplayName("Montant au-dessus du plafond -> 402, statut FAILED + événement PaymentFailed")
     void createPayment_amountTooHigh_declined() {
         when(paymentRepository.findByIdempotencyKey("key-3")).thenReturn(Optional.empty());
-        when(bookingClient.findById(101L)).thenReturn(pendingBooking(101L));
+        when(bookingClient.findById(CLIENT.authorization(), 101L)).thenReturn(
+                new BookingDto(101L, 7L, 12L, 3L, new BigDecimal("20000.000"), "PENDING"));
         when(paymentRepository.findByBookingId(101L)).thenReturn(Optional.empty());
         when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
 
         assertThrows(PaymentDeclinedException.class,
-                () -> service.createPayment(request("20000.000", "key-3")));
+                () -> service.createPayment(request("20000.000", "key-3"), CLIENT));
 
         ArgumentCaptor<Payment> captor = ArgumentCaptor.forClass(Payment.class);
         verify(paymentRepository, times(2)).save(captor.capture());
@@ -204,15 +209,41 @@ class PaymentServiceImplTest {
     void createPayment_retryFailedPayment() {
         Payment failed = payment(5L, PaymentStatus.FAILED, "20000.000");
         when(paymentRepository.findByIdempotencyKey("key-4")).thenReturn(Optional.empty());
-        when(bookingClient.findById(101L)).thenReturn(pendingBooking(101L));
+        when(bookingClient.findById(CLIENT.authorization(), 101L)).thenReturn(pendingBooking(101L));
         when(paymentRepository.findByBookingId(101L)).thenReturn(Optional.of(failed));
         when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        PaymentResponse result = service.createPayment(request("30.000", "key-4"));
+        PaymentResponse result = service.createPayment(request("25.000", "key-4"), CLIENT);
 
         assertEquals(5L, result.id());
         assertEquals(PaymentStatus.SUCCEEDED, result.status());
         verify(eventPublisher).publishPaymentSucceeded(any(Payment.class));
+    }
+
+    @Test
+    @DisplayName("Montant différent du prix de la réservation -> 400, rien n'est payé")
+    void createPayment_amountDiffersFromBookingPrice() {
+        when(paymentRepository.findByIdempotencyKey("key-5")).thenReturn(Optional.empty());
+        when(bookingClient.findById(CLIENT.authorization(), 101L)).thenReturn(pendingBooking(101L));
+
+        assertThrows(InvalidPaymentException.class,
+                () -> service.createPayment(request("1.000", "key-5"), CLIENT));
+        verify(paymentRepository, never()).save(any(Payment.class));
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    @DisplayName("Réservation ou idempotencyKey d'un autre client -> 403")
+    void createPayment_otherClient_forbidden() {
+        AuthenticatedUser other = new AuthenticatedUser(8L, "CLIENT", "Bearer client-8");
+        when(paymentRepository.findByIdempotencyKey("key-6")).thenReturn(Optional.empty());
+        when(bookingClient.findById(other.authorization(), 101L)).thenReturn(pendingBooking(101L));
+        when(paymentRepository.findByIdempotencyKey("key-1"))
+                .thenReturn(Optional.of(payment(1L, PaymentStatus.SUCCEEDED, "25.000")));
+
+        assertThrows(AccessDeniedException.class, () -> service.createPayment(request("25.000", "key-6"), other));
+        assertThrows(AccessDeniedException.class, () -> service.createPayment(request("25.000", "key-1"), other));
+        verify(paymentRepository, never()).save(any(Payment.class));
     }
 
     // ---------- lecture ----------

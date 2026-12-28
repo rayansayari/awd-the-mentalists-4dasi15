@@ -1,0 +1,92 @@
+<app-page-header title="Payer" [back]="'/client/reservations/' + id()" backLabel="Réservation" />
+
+@if (page.error(); as error) {
+  <app-error [error]="error" (retry)="page.load()" />
+} @else if (page.data(); as data) {
+  <div class="with-aside">
+    <section class="card stack">
+      @if (paid(); as payment) {
+        <div class="result" role="status">
+          <app-status kind="payment" [value]="payment.status" />
+          @if (payment.status === 'SUCCEEDED') {
+            <h2>Paiement accepté</h2>
+            @if (data.booking.status === 'CONFIRMED') {
+              <p>Votre réservation est confirmée. Le prestataire est prévenu.</p>
+            } @else if (data.booking.status === 'CANCELLED') {
+              <p>La réservation a été annulée entre-temps. Le remboursement est automatique.</p>
+            } @else if (stillWaiting()) {
+              <p>La confirmation de la réservation prend plus de temps que prévu. Son statut se mettra à jour tout seul.</p>
+            } @else {
+              <p class="wait"><app-icon name="refresh" [size]="16" />Confirmation de la réservation en cours…</p>
+            }
+          } @else {
+            <h2>Paiement enregistré, pas encore accepté</h2>
+            <p>Suivez son statut dans « Mes paiements ».</p>
+          }
+          <div class="buttons">
+            <a class="btn" [routerLink]="['/client/paiements', payment.id]">Voir la facture</a>
+            <a class="btn btn-quiet" [routerLink]="['/client/reservations', data.booking.id]">Voir la réservation</a>
+          </div>
+        </div>
+      } @else {
+        @if (error(); as failure) {
+          <p class="form-error" role="alert">
+            {{ failure.message }}
+          </p>
+        }
+        @if (updating()) {
+          <p class="wait" role="status"><app-icon name="refresh" [size]="16" />Mise à jour de la réservation…</p>
+        } @else if (error()?.status === 402 && data.booking.status === 'CANCELLED') {
+          <h2>La réservation est annulée</h2>
+          <p>Le créneau est libéré après un paiement refusé. Rien n'a été débité.</p>
+          <div class="buttons">
+            <a class="btn" [routerLink]="['/client/reserver', data.booking.serviceId]" [queryParams]="{ prestataire: data.booking.providerId }">Réserver à nouveau</a>
+            <a class="btn btn-quiet" [routerLink]="['/client/reservations', data.booking.id]">Voir la réservation</a>
+          </div>
+        } @else if (payable()) {
+          <h2>Moyen de paiement</h2>
+          <div class="methods" role="radiogroup" aria-label="Moyen de paiement">
+            @for (option of methods; track option.value) {
+              <label>
+                <input
+                  type="radio"
+                  name="moyen"
+                  class="sr-only"
+                  [checked]="method() === option.value"
+                  (change)="method.set(option.value)"
+                />
+                <app-icon [name]="option.icon" [size]="22" />{{ option.label }}
+              </label>
+            }
+          </div>
+          <p class="notice">
+            <app-icon name="shield" />
+            Aucun numéro de carte n'est demandé : le service de paiement du projet traite lui-même la demande, sans banque réelle.
+          </p>
+          <button type="button" class="btn pay" [disabled]="busy()" (click)="pay()">
+            {{ busy() ? 'Paiement en cours…' : 'Payer' }}
+            @if (!busy()) {
+              {{ data.booking.totalPrice | money }}
+            }
+          </button>
+        } @else {
+          <app-empty icon="credit-card" title="Rien à payer" text="Cette réservation est déjà payée, gratuite ou annulée.">
+            <a class="btn btn-quiet" [routerLink]="['/client/reservations', data.booking.id]">Voir la réservation</a>
+          </app-empty>
+        }
+      }
+    </section>
+    <aside class="card">
+      <h2>Réservation n° {{ data.booking.id }}</h2>
+      <dl class="facts">
+        <div><dt>Service</dt><dd>{{ serviceName(data.booking) }}</dd></div>
+        <div><dt>Prestataire</dt><dd>{{ providerName(data.booking) }}</dd></div>
+        <div><dt>Date</dt><dd>{{ data.booking.bookingDate | day }}, {{ data.booking.startTime | hour }}</dd></div>
+        <div><dt>Statut</dt><dd><app-status kind="booking" [value]="data.booking.status" /></dd></div>
+        <div><dt>{{ paid() ? 'Montant' : 'À payer' }}</dt><dd class="tag-price">{{ data.booking.totalPrice | money }}</dd></div>
+      </dl>
+    </aside>
+  </div>
+} @else {
+  <app-skeleton kind="block" />
+}

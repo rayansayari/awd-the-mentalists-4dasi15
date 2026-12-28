@@ -1,0 +1,66 @@
+@if (service.error(); as error) {
+  <app-page-header title="Service" [back]="base()" backLabel="Catalogue" />
+  <app-error [error]="error" (retry)="service.load()" />
+} @else if (service.data(); as data) {
+  <app-page-header [title]="data.service.name" [text]="category()" [back]="base()" backLabel="Catalogue" />
+  <div class="with-aside">
+    <div class="stack">
+      <section class="card">
+        <h2>Description</h2>
+        <p>{{ data.service.description || "Ce service n'a pas encore de description." }}</p>
+      </section>
+      <section>
+        <div class="card-head"><h2>Prestataires pour ce service</h2></div>
+        @if (!auth.isLoggedIn()) {
+          <p class="notice">
+            <app-icon name="users" />
+            <span>
+              <a routerLink="/connexion" [queryParams]="{ retour: '/client/catalogue/' + data.service.id }">Connectez-vous</a>
+              pour voir les prestataires disponibles.
+            </span>
+          </p>
+        } @else if (providers.error(); as error) {
+          <app-error [error]="error" (retry)="providers.load()" />
+        } @else if (providers.data()) {
+          <div class="grid-cards">
+            @for (provider of matching(); track provider.id) {
+              <app-provider-card
+                [provider]="provider"
+                [bookQuery]="isClient() ? { service: data.service.id } : null"
+                [linked]="isClient()"
+              />
+            }
+          </div>
+          @if (!matching().length) {
+            <app-empty
+              icon="users"
+              title="Aucun prestataire pour l'instant"
+              text="Aucun prestataire actif ne propose encore ce service."
+            />
+          }
+        } @else {
+          <app-skeleton kind="cards" [count]="2" />
+        }
+      </section>
+    </div>
+    <aside class="card stack">
+      <p class="tag-price">{{ data.service.price | money }}</p>
+      <dl class="facts">
+        <div><dt>Durée</dt><dd>{{ data.service.duration | duration }}</dd></div>
+        <div><dt>Catégorie</dt><dd>{{ category() || '–' }}</dd></div>
+        <div><dt>État</dt><dd><app-status kind="service" [value]="data.service.status" /></dd></div>
+      </dl>
+      @if (data.service.status !== 'Available') {
+        <p class="muted">Ce service ne peut pas être réservé en ce moment.</p>
+      } @else if (isClient()) {
+        <a class="btn" [routerLink]="bookUrl()">Réserver ce service</a>
+      } @else if (!auth.isLoggedIn()) {
+        <a class="btn" routerLink="/connexion" [queryParams]="{ retour: bookUrl() }">Réserver ce service</a>
+      } @else {
+        <p class="muted">Seul un compte client peut réserver.</p>
+      }
+    </aside>
+  </div>
+} @else {
+  <app-skeleton kind="block" />
+}

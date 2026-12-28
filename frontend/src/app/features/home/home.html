@@ -1,0 +1,97 @@
+<section class="hero">
+  <div class="pitch">
+    <h1>Le bon prestataire est derrière cette porte.</h1>
+    <p>Comparez les services, choisissez un créneau et suivez votre demande jusqu'à la fin du travail.</p>
+    <form (submit)="search($event)" role="search">
+      <label class="search">
+        <span class="sr-only">Rechercher un service</span>
+        <app-icon name="search" [size]="20" />
+        <input
+          type="search"
+          name="recherche"
+          placeholder="Quel service cherchez-vous ?"
+          [value]="query()"
+          (input)="query.set($any($event.target).value)"
+        />
+      </label>
+      <button type="submit" class="btn">Rechercher</button>
+    </form>
+    @if (catalogue.data()?.categories; as categories) {
+      <ul class="chips">
+        @for (category of categories.slice(0, 6); track category.id) {
+          <li>
+            <a class="chip" routerLink="/catalogue" [queryParams]="{ categorie: category.id }">{{ category.name }}</a>
+          </li>
+        }
+      </ul>
+    }
+  </div>
+
+  <app-door>
+    @if (behindDoor().length) {
+      <p class="door-title">Derniers services ajoutés</p>
+      <ul class="door-list">
+        @for (service of behindDoor(); track service.id) {
+          <li>
+            <a [routerLink]="['/catalogue', service.id]">
+              <strong>{{ service.name }}</strong>
+              <span>{{ service.price | money }}, {{ service.duration | duration }}</span>
+            </a>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p class="door-title">Bienvenue chez ServiceHub</p>
+    }
+  </app-door>
+</section>
+
+<section class="block">
+  <header>
+    <h2>Au catalogue</h2>
+    <a routerLink="/catalogue">Voir tous les services</a>
+  </header>
+  @if (catalogue.error(); as error) {
+    <app-error [error]="error" (retry)="catalogue.load()" />
+  } @else if (catalogue.data()) {
+    @if (recent().length) {
+      <div class="grid-cards">
+        @for (service of recent(); track service.id; let index = $index) {
+          <app-service-card
+            [appReveal]="index"
+            [service]="service"
+            [category]="categoryName(service.categoryId)"
+            base="/catalogue"
+          />
+        }
+      </div>
+    } @else {
+      <app-empty icon="wrench" title="Le catalogue est vide" text="Aucun service n'est proposé pour le moment." />
+    }
+  } @else {
+    <app-skeleton kind="cards" [count]="6" />
+  }
+</section>
+
+<section class="block">
+  <h2>Comment ça se passe</h2>
+  <ol class="steps">
+    @for (step of steps; track step.title; let index = $index) {
+      <li [appReveal]="index">
+        <app-icon [name]="step.icon" [size]="24" />
+        <h3>{{ index + 1 }}. {{ step.title }}</h3>
+        <p>{{ step.text }}</p>
+      </li>
+    }
+  </ol>
+</section>
+
+@if (!auth.isLoggedIn()) {
+  <section class="join" appReveal>
+    <div>
+      <h2>Vous proposez vos services ?</h2>
+      <p>Créez votre fiche, indiquez vos zones et vos horaires, puis répondez aux demandes des clients.</p>
+    </div>
+    <a class="btn" routerLink="/inscription" [queryParams]="{ role: 'prestataire' }">Devenir prestataire</a>
+  </section>
+}

@@ -1,0 +1,82 @@
+// Couleurs tirées des portes tunisiennes : bleu de Sidi Bou Saïd, murs à la chaux, bougainvillier.
+:root {
+  color-scheme: light;
+  --font-body: 'Figtree Variable', system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Figtree Variable', system-ui, sans-serif;
+
+  --ground: #f4f6f9;
+  --surface: #ffffff;
+  --surface-2: #edf1f7;
+  --ink: #142036;
+  --ink-2: #46546c;
+  --ink-3: #616e86;
+  --line: #dde4ee;
+  --line-strong: #bcc7d8;
+
+  --primary: #1457b8;
+  --primary-hover: #0e4595;
+  --primary-soft: #e3edfb;
+  --primary-ink: #0f4a9e;
+  --on-primary: #ffffff;
+  --accent: #b32a66;
+  --star: #c98200;
+  --chart: #1457b8;
+
+  --ok: #1a7a4b;
+  --ok-soft: #e0f3e8;
+  --ok-ink: #125a37;
+  --warn: #a36200;
+  --warn-soft: #fdf0d6;
+  --warn-ink: #7a4900;
+  --danger: #b3261e;
+  --danger-soft: #fce8e6;
+  --danger-ink: #8c1d18;
+
+  --radius: 10px;
+  --radius-lg: 16px;
+  --shadow: 0 6px 18px rgb(20 40 80 / 0.09);
+  --shadow-lg: 0 18px 50px rgb(12 26 56 / 0.22);
+
+  // Chaque espace a sa porte.
+  --door-client: #123f87;
+  --door-provider: #11544b;
+  --door-admin: #5a2242;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --ground: #0b1220;
+  --surface: #131c2e;
+  --surface-2: #1c2740;
+  --ink: #e9eef8;
+  --ink-2: #b0bdd3;
+  --ink-3: #8c9ab3;
+  --line: #26334e;
+  --line-strong: #41506f;
+
+  --primary: #7eaef9;
+  --primary-hover: #a1c5fc;
+  --primary-soft: #1b3159;
+  --primary-ink: #b5d0fd;
+  --on-primary: #0a1b36;
+  --accent: #f08db8;
+  --star: #f0b03f;
+  --chart: #5f98ee;
+
+  --ok: #5cc98f;
+  --ok-soft: #143526;
+  --ok-ink: #a4e3c0;
+  --warn: #eab04e;
+  --warn-soft: #3a2b0f;
+  --warn-ink: #f5d18f;
+  --danger: #f48b83;
+  --danger-soft: #431c1b;
+  --danger-ink: #fbc1bc;
+
+  --shadow: 0 6px 18px rgb(0 0 0 / 0.35);
+  --shadow-lg: 0 18px 50px rgb(0 0 0 / 0.55);
+
+  --door-client: #0f2c5e;
+  --door-provider: #0d3b35;
+  --door-admin: #421a31;
+}

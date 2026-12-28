@@ -1,0 +1,67 @@
+<app-page-header title="Mes avis" />
+
+@if (data.error(); as error) {
+  <app-error [error]="error" (retry)="data.load()" />
+} @else if (data.data(); as data) {
+  <div class="stack">
+    @if (toReview().length) {
+      <section class="card">
+        <h2>À évaluer</h2>
+        <ul class="list">
+          @for (booking of toReview(); track booking.id) {
+            <li class="line">
+              <div>
+                <strong>{{ serviceName(booking) }}</strong><br />
+                <span class="muted">{{ providerName(booking) }}, {{ booking.bookingDate | day }}</span>
+              </div>
+              <button type="button" class="btn btn-small" (click)="writing.set(booking)">Donner mon avis</button>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
+    @if (data.reviews.length) {
+      <section class="card">
+        <h2>Avis publiés</h2>
+        <ul class="list">
+          @for (review of data.reviews; track review.id) {
+            <li class="line">
+              <div>
+                @if (bookingOf(review); as booking) {
+                  <strong>{{ serviceName(booking) }}, {{ providerName(booking) }}</strong>
+                }
+                <app-review-item [review]="review" />
+              </div>
+              <div class="line-actions">
+                <button type="button" class="icon-btn" aria-label="Modifier cet avis" title="Modifier" (click)="editing.set(review)">
+                  <app-icon name="pencil" />
+                </button>
+                <button type="button" class="icon-btn icon-danger" aria-label="Supprimer cet avis" title="Supprimer" (click)="remove(review)">
+                  <app-icon name="trash" />
+                </button>
+              </div>
+            </li>
+          }
+        </ul>
+      </section>
+    } @else if (!toReview().length) {
+      <app-empty icon="star" title="Aucun avis pour l'instant" text="Vous pourrez donner votre avis une fois un service terminé.">
+        <a class="btn btn-quiet" routerLink="/client/reservations">Voir mes réservations</a>
+      </app-empty>
+    }
+  </div>
+} @else {
+  <app-skeleton />
+}
+
+@if (writing(); as booking) {
+  <app-modal [title]="'Votre avis sur ' + providerName(booking)" (closed)="writing.set(null)">
+    <app-review-form [booking]="booking" (saved)="added($event)" />
+  </app-modal>
+}
+@if (editing(); as review) {
+  <app-modal title="Modifier votre avis" (closed)="editing.set(null)">
+    <app-review-form [review]="review" (saved)="edited($event)" (cancelled)="editing.set(null)" />
+  </app-modal>
+}

@@ -54,7 +54,9 @@ Le routage vers ce service est fait par l'API Gateway (routes statiques, configu
 
 ## Endpoints
 
-**Providers** : `GET /api/providers`, `GET/PUT/DELETE /api/providers/{id}`, `GET /api/providers/by-user/{userId}` (initialise le profil local au premier appel, si l'utilisateur a le rôle `PROVIDER`), `PATCH /api/providers/{id}/activate|suspend`  
+**Annuaire** : `GET /api/providers/public` (tout utilisateur connecté) : prestataires `ACTIVE` avec nom, description, expérience, compétences et zones, sans email. Le nom vient de `GET /api/v1/users/public-profiles?ids=` du User Service, qui ne renvoie que l'id, le prénom et le nom des comptes `PROVIDER`.
+
+**Providers** : `GET /api/providers` (ADMIN), `GET/PUT/DELETE /api/providers/{id}`, `GET /api/providers/by-user/{userId}` (initialise le profil local au premier appel, si l'utilisateur a le rôle `PROVIDER`), `PATCH /api/providers/{id}/activate|suspend`  
 ~~`POST /api/providers`~~ supprimé : la création se fait dans le User Service.
 
 **Skills** : `POST/GET /api/skills`, `GET/PUT/DELETE /api/skills/{id}`

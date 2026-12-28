@@ -22,11 +22,14 @@ import com.reserv.payment.feignClient.BookingClient;
 import com.reserv.payment.repository.InvoiceRepository;
 import com.reserv.payment.repository.PaymentRepository;
 import com.reserv.payment.repository.RefundRepository;
+import com.reserv.payment.security.AuthenticatedUser;
 import com.reserv.payment.service.PaymentService;
 import feign.FeignException;
 import feign.codec.DecodeException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -53,7 +56,7 @@ public class PaymentServiceImpl implements PaymentService {
     // noRollbackFor : on garde le statut FAILED en base même si on renvoie une erreur 402
     @Override
     @Transactional(noRollbackFor = PaymentDeclinedException.class)
-    public PaymentResponse createPayment(PaymentRequest request) {
+    public PaymentResponse createPayment(PaymentRequest request, AuthenticatedUser user) {
         // 1. Idempotence : même clé => on renvoie le paiement déjà créé
         Optional<Payment> sameKey = paymentRepository.findByIdempotencyKey(request.idempotencyKey());
         if (sameKey.isPresent()) {
@@ -62,11 +65,17 @@ public class PaymentServiceImpl implements PaymentService {
                 throw new ConflictException(
                         "Cette idempotencyKey est déjà utilisée pour une autre réservation");
             }
+            checkClient(existing.getClientId(), user);
             return PaymentResponse.from(existing);
         }
 
         // 2. Vérification synchrone via OpenFeign + Resilience4j (booking-service)
-        validateBooking(request.bookingId());
+        BookingDto booking = validateBooking(request.bookingId(), user);
+        checkClient(booking.clientId(), user);
+        if (booking.totalPrice() == null || booking.totalPrice().compareTo(request.amount()) != 0) {
+            throw new InvalidPaymentException("Le montant doit être égal au prix de la réservation ("
+                    + booking.totalPrice() + ")");
+        }
 
         // 3. Un paiement existe-t-il déjà pour cette réservation ?
         Payment payment = paymentRepository.findByBookingId(request.bookingId()).orElse(null);
@@ -76,9 +85,9 @@ public class PaymentServiceImpl implements PaymentService {
                         + request.bookingId() + " (statut : " + payment.getStatus() + ")");
             }
             // Relance d'un paiement échoué
-            payment.setClientId(request.clientId());
-            payment.setProviderId(request.providerId());
-            payment.setAmount(request.amount());
+            payment.setClientId(booking.clientId());
+            payment.setProviderId(booking.providerId());
+            payment.setAmount(booking.totalPrice());
             payment.setCurrency(request.currency());
             payment.setMethod(request.method());
             payment.setIdempotencyKey(request.idempotencyKey());
@@ -86,9 +95,9 @@ public class PaymentServiceImpl implements PaymentService {
         } else {
             payment = Payment.builder()
                     .bookingId(request.bookingId())
-                    .clientId(request.clientId())
-                    .providerId(request.providerId())
-                    .amount(request.amount())
+                    .clientId(booking.clientId())
+                    .providerId(booking.providerId())
+                    .amount(booking.totalPrice())
                     .currency(request.currency())
                     .method(request.method())
                     .idempotencyKey(request.idempotencyKey())
@@ -221,14 +230,26 @@ public class PaymentServiceImpl implements PaymentService {
 
     // ---------- méthodes privées ----------
 
-    private void validateBooking(Long bookingId) {
+    private void checkClient(Long clientId, AuthenticatedUser user) {
+        if (!user.isAdmin() && !user.id().equals(clientId)) {
+            throw new AccessDeniedException("Cette réservation appartient à un autre client");
+        }
+    }
+
+    private BookingDto validateBooking(Long bookingId, AuthenticatedUser user) {
         BookingDto booking;
         try {
-            booking = bookingClient.findById(bookingId);
+            booking = bookingClient.findById(user.authorization(), bookingId);
         } catch (RuntimeException ex) {
             for (Throwable t = ex; t != null; t = t.getCause()) {
                 if (t instanceof RemoteResourceNotFoundException || t instanceof FeignException.NotFound) {
                     throw new ResourceNotFoundException("Réservation introuvable : " + bookingId);
+                }
+                if (t instanceof FeignException.Forbidden) {
+                    throw new AccessDeniedException("Cette réservation appartient à un autre client");
+                }
+                if (t instanceof FeignException.Unauthorized) {
+                    throw new InsufficientAuthenticationException("Jeton refusé par booking-service");
                 }
                 if (t instanceof DecodeException de) {
                     throw de;
@@ -244,6 +265,7 @@ public class PaymentServiceImpl implements PaymentService {
         if ("CANCELLED".equalsIgnoreCase(booking.status())) {
             throw new ConflictException("Impossible de payer une réservation annulée : " + bookingId);
         }
+        return booking;
     }
 
     private Payment findOrThrow(Long id) {

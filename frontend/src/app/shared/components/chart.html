@@ -1,0 +1,78 @@
+<section class="card">
+  <header>
+    <h2>{{ title() }}</h2>
+    @if (!isEmpty()) {
+      <button
+        type="button"
+        class="icon-btn"
+        [attr.aria-label]="asTable() ? 'Voir le graphique' : 'Voir en tableau'"
+        [title]="asTable() ? 'Voir le graphique' : 'Voir en tableau'"
+        (click)="asTable.set(!asTable())"
+      >
+        <app-icon [name]="asTable() ? 'chart' : 'table'" [size]="17" />
+      </button>
+    }
+  </header>
+
+  @if (isEmpty()) {
+    <p class="muted">{{ emptyText() }}</p>
+  } @else if (asTable()) {
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">{{ kind() === 'columns' ? 'Mois' : 'Libellé' }}</th>
+          <th scope="col">{{ unit() }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (point of points(); track point.label) {
+          <tr>
+            <th scope="row">{{ point.hint ?? point.label }}</th>
+            <td>{{ format()(point.value) }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  } @else if (kind() === 'columns') {
+    <div class="plot" (mouseleave)="active.set(null)">
+      <div class="axis" aria-hidden="true">
+        @for (tick of ticks(); track $index) {
+          <span>{{ format()(tick) }}</span>
+        }
+      </div>
+      <div class="columns">
+        @for (point of points(); track point.hint; let index = $index) {
+          <button
+            type="button"
+            class="column"
+            [attr.aria-label]="(point.hint ?? point.label) + ' : ' + format()(point.value)"
+            (mouseenter)="active.set(index)"
+            (focus)="active.set(index)"
+            (blur)="active.set(null)"
+          >
+            <span class="track">
+              <span class="bar" [style.block-size.%]="percent(point.value)" [class.dim]="active() !== null && active() !== index"></span>
+              @if (active() === index) {
+                <span class="tip" [style.inset-block-end.%]="percent(point.value)">
+                  <strong>{{ format()(point.value) }}</strong>
+                  <span>{{ point.hint ?? point.label }}</span>
+                </span>
+              }
+            </span>
+            <span class="tick">{{ point.label }}</span>
+          </button>
+        }
+      </div>
+    </div>
+  } @else {
+    <ul class="bars">
+      @for (point of points(); track point.label) {
+        <li>
+          <span class="name" [title]="point.label">{{ point.label }}</span>
+          <span class="rail"><span class="fill" [style.inline-size.%]="percent(point.value)"></span></span>
+          <span class="count">{{ format()(point.value) }}</span>
+        </li>
+      }
+    </ul>
+  }
+</section>

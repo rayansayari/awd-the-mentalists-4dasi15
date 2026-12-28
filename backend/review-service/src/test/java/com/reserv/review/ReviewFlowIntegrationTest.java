@@ -2,6 +2,11 @@ package com.reserv.review;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import com.reserv.review.event.BookingCompletedEvent;
 import com.reserv.review.event.BookingEventListener;
 import com.reserv.review.event.RatingUpdatedEvent;
@@ -21,14 +26,27 @@ import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.interfaces.RSAPrivateKey;
+import java.security.interfaces.RSAPublicKey;
+import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -41,21 +59,60 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Parcours complet booking.completed -> avis REST -> review.rating-updated, avec une vraie base (H2)
- * et de vraies transactions. Seul l'envoi vers RabbitMQ est simulé.
+ * Parcours complet booking.completed -> avis REST (avec JWT RS256 Keycloak) -> review.rating-updated,
+ * avec une vraie base (H2) et de vraies transactions. Seul l'envoi vers RabbitMQ est simulé.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Import(ReviewFlowIntegrationTest.TestJwtConfig.class)
 class ReviewFlowIntegrationTest {
 
     private static final long PROVIDER_ID = 15L;
+    private static final KeyPair KEY_PAIR = generateKeyPair();
+
+    @TestConfiguration
+    static class TestJwtConfig {
+        @Bean
+        @Primary
+        JwtDecoder testJwtDecoder() {
+            return NimbusJwtDecoder.withPublicKey((RSAPublicKey) KEY_PAIR.getPublic()).build();
+        }
+    }
+
+    private static KeyPair generateKeyPair() {
+        try {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            return generator.generateKeyPair();
+        } catch (Exception ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    private static String bearerToken(long userId, String role) {
+        try {
+            JWTClaimsSet claims = new JWTClaimsSet.Builder()
+                    .subject("user" + userId + "@example.com")
+                    .claim("id", userId)
+                    .claim("role", role)
+                    .claim("realm_access", Map.of("roles", List.of(role)))
+                    .expirationTime(new Date(System.currentTimeMillis() + 60_000))
+                    .build();
+            SignedJWT signedJWT = new SignedJWT(new JWSHeader(JWSAlgorithm.RS256), claims);
+            signedJWT.sign(new RSASSASigner((RSAPrivateKey) KEY_PAIR.getPrivate()));
+            return "Bearer " + signedJWT.serialize();
+        } catch (Exception ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
 
     @Autowired
     private MockMvc mockMvc;
@@ -83,6 +140,35 @@ class ReviewFlowIntegrationTest {
     }
 
     @Test
+    @DisplayName("Routes protégées refusent les requêtes sans JWT (401) et ignorent X-User-Id/X-User-Role forgés")
+    void requiresValidJwtForProtectedEndpoints() throws Exception {
+        receiveBookingCompleted(42, 7);
+
+        mockMvc.perform(post("/api/reviews")
+                        .header("X-User-Id", 7)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"bookingId\":42,\"providerId\":15,\"rating\":5,\"comment\":\"Bien\"}"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/reviews/booking/42/eligibility").header("X-User-Id", 7))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/reviews/client/7").header("X-User-Id", 7).header("X-User-Role", "ADMIN"))
+                .andExpect(status().isUnauthorized());
+
+        long reviewId = createdId(createReview(42, 7, 5));
+
+        mockMvc.perform(patch("/api/reviews/" + reviewId + "/hide")
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(7, "CLIENT"))
+                        .header("X-User-Role", "ADMIN"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(patch("/api/reviews/" + reviewId + "/hide")
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(1, "ADMIN")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     @DisplayName("booking.completed autorise l'avis sans le créer ; un doublon est ignoré")
     void bookingCompleted_makesBookingReviewable() throws Exception {
         createReview(42, 7, 5).andExpect(status().isForbidden());
@@ -92,7 +178,8 @@ class ReviewFlowIntegrationTest {
 
         assertEquals(1, reviewableBookingRepository.count());
         assertEquals(0, reviewRepository.count());
-        mockMvc.perform(get("/api/reviews/booking/42/eligibility").header("X-User-Id", 7))
+        mockMvc.perform(get("/api/reviews/booking/42/eligibility")
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(7, "CLIENT")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.eligible").value(true));
         verify(rabbitTemplate, never()).convertAndSend(any(String.class), any(String.class), any(Object.class));
@@ -130,7 +217,8 @@ class ReviewFlowIntegrationTest {
         long third = createdId(createReview(3, 7, 4));                         // 14/3 = 4.67
         updateReview(third, 4).andExpect(status().isOk());                     // 4.67, inchangée
         updateReview(third, 2).andExpect(status().isOk());                     // 12/3 = 4.00
-        mockMvc.perform(delete("/api/reviews/" + third).header("X-User-Id", 7))
+        mockMvc.perform(delete("/api/reviews/" + third)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(7, "CLIENT")))
                 .andExpect(status().isNoContent());                            // 5.00
 
         assertPublishedAverages("5.00", "4.67", "4.00", "5.00");
@@ -186,7 +274,7 @@ class ReviewFlowIntegrationTest {
 
     private ResultActions createReview(long bookingId, long clientId, int rating) throws Exception {
         return mockMvc.perform(post("/api/reviews")
-                .header("X-User-Id", clientId)
+                .header(HttpHeaders.AUTHORIZATION, bearerToken(clientId, "CLIENT"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"bookingId\":%d,\"providerId\":%d,\"rating\":%d,\"comment\":\"Bien\"}"
                         .formatted(bookingId, PROVIDER_ID, rating)));
@@ -194,7 +282,7 @@ class ReviewFlowIntegrationTest {
 
     private ResultActions updateReview(long id, int rating) throws Exception {
         return mockMvc.perform(put("/api/reviews/" + id)
-                .header("X-User-Id", 7)
+                .header(HttpHeaders.AUTHORIZATION, bearerToken(7, "CLIENT"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"rating\":%d}".formatted(rating)));
     }

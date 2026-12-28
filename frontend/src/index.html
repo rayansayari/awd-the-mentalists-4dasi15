@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <title>ServiceHub</title>
+    <base href="/" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="ServiceHub : réservez un service auprès d'un prestataire disponible, payez et suivez votre demande."
+    />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <script>
+      // Applique le thème avant le premier affichage, pour éviter un éclair clair en mode sombre.
+      (function () {
+        var saved = null;
+        try {
+          saved = localStorage.getItem('servicehub.theme');
+        } catch (error) {}
+        var dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      })();
+    </script>
+  </head>
+  <body>
+    <app-root></app-root>
+  </body>
+</html>

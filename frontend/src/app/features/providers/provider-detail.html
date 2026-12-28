@@ -1,0 +1,111 @@
+@if (page.error(); as error) {
+  <app-page-header title="Prestataire" back="/client/prestataires" backLabel="Prestataires" />
+  <app-error [error]="error" (retry)="page.load()" />
+} @else if (page.data(); as data) {
+  <app-page-header [title]="data.profile.professionalName" back="/client/prestataires" backLabel="Prestataires">
+    @if (data.profile.status !== 'ACTIVE') {
+      <app-status kind="provider" [value]="data.profile.status" />
+    }
+  </app-page-header>
+  <div class="with-aside">
+    <div class="stack">
+      <section class="card">
+        <div class="person">
+          <app-avatar [name]="data.profile.professionalName" [size]="60" />
+          <div>
+            <strong>
+              @if (data.profile.experienceYears) {
+                {{ data.profile.experienceYears }} {{ data.profile.experienceYears > 1 ? "ans d'expérience" : "an d'expérience" }}
+              } @else {
+                Expérience non précisée
+              }
+            </strong>
+            @if (reviews.data()?.summary; as summary) {
+              <span><app-stars [value]="summary.averageRating ?? 0" /> {{ average(summary.averageRating) }} sur 5, {{ summary.ratingCount }} avis</span>
+            } @else {
+              <span class="muted">Pas encore noté</span>
+            }
+          </div>
+        </div>
+        <br />
+        <p>{{ data.profile.description || "Ce prestataire n'a pas encore rédigé sa présentation." }}</p>
+      </section>
+
+      <section class="card">
+        <h2>Services proposés</h2>
+        @if (services().length) {
+          <ul class="list">
+            @for (service of services(); track service.id) {
+              <li class="line">
+                <div>
+                  <strong>{{ service.name }}</strong><br />
+                  <span class="muted">{{ service.price | money }}, {{ service.duration | duration }}</span>
+                </div>
+                @if (data.info.active) {
+                  <a
+                    class="btn btn-small"
+                    [routerLink]="['/client/reserver', service.id]"
+                    [queryParams]="{ prestataire: data.profile.id }"
+                    >Réserver</a
+                  >
+                }
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="muted">Aucun service du catalogue ne correspond à ses compétences.</p>
+        }
+      </section>
+
+      <section class="card">
+        <h2>Avis des clients</h2>
+        @if (reviews.error(); as error) {
+          <app-error [error]="error" (retry)="reviews.load()" />
+        } @else if (reviews.data(); as data) {
+          <ul class="list">
+            @for (review of data.list; track review.id) {
+              <li><app-review-item [review]="review" /></li>
+            } @empty {
+              <li class="muted">Aucun client n'a encore laissé d'avis.</li>
+            }
+          </ul>
+        } @else {
+          <app-skeleton [count]="2" />
+        }
+      </section>
+    </div>
+
+    <aside class="stack">
+      <section class="card">
+        <h2>Horaires</h2>
+        @if (data.info.availabilities.length) {
+          <app-weekly-hours [availabilities]="data.info.availabilities" />
+        } @else {
+          <p class="muted">Horaires non précisés : proposez l'heure qui vous convient.</p>
+        }
+      </section>
+      <section class="card">
+        <h2>Compétences</h2>
+        <dl class="facts">
+          @for (skill of data.info.skills; track skill.id) {
+            <div><dt>{{ skill.skillName }}</dt><dd>{{ experienceLabel(skill.experienceLevel) }}</dd></div>
+          } @empty {
+            <p class="muted">Aucune compétence indiquée.</p>
+          }
+        </dl>
+      </section>
+      <section class="card">
+        <h2>Zones d'intervention</h2>
+        <ul class="chips">
+          @for (zone of data.info.zones; track zone.id) {
+            <li class="chip"><app-icon name="pin" [size]="14" />{{ zone.city }}</li>
+          } @empty {
+            <li class="muted">Aucune zone indiquée.</li>
+          }
+        </ul>
+      </section>
+    </aside>
+  </div>
+} @else {
+  <app-skeleton kind="block" />
+}

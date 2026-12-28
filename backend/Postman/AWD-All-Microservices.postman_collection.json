@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "AWD The Mentalists - Tous les microservices",
-    "description": "Collection de test end-to-end : user, catalogue, provider, booking, payment, review, notification + gateway.\n\nORDRE : lancer la collection entiere avec le Collection Runner (les dossiers 1 a 9 s'enchainent et s'echangent des variables : tokens, ids...).\n\nPREREQUIS : MySQL/MariaDB demarre, services lances. Les URL par defaut ciblent chaque service en direct. Pour passer par la gateway, remplacer toutes les variables *Url par http://localhost:9090 (attention : /api/categories n'est pas route par la gateway actuelle).\n\nADMIN : un ADMIN ne peut pas s'inscrire par l'API. Pour activer les tests [ADMIN], renseigner adminEmail et adminPassword (compte cree en base). Sinon ces requetes sont ignorees.",
+    "description": "Collection de test end-to-end : user, catalogue, provider, booking, payment, review, notification + gateway.\n\nORDRE : lancer la collection entiere avec le Collection Runner (les dossiers 1 a 9 s'enchainent et s'echangent des variables : tokens, ids...).\n\nPREREQUIS : MySQL/MariaDB demarre, services lances. Les URL par defaut ciblent chaque service en direct. Pour passer par la gateway, remplacer toutes les variables *Url par http://localhost:9090.\n\nADMIN : un ADMIN ne peut pas s'inscrire par l'API. Pour activer les tests [ADMIN], renseigner adminEmail et adminPassword (compte cree en base). Sinon ces requetes sont ignorees. La gestion du catalogue (creer, modifier, supprimer) est reservee a l'ADMIN : sans compte ADMIN, les dossiers suivants utilisent la premiere categorie et le premier service deja en base.\n\nJETONS : Booking et Payment exigent un jeton. Chacun ne voit que ses reservations et ses paiements ; les listes completes sont reservees a l'ADMIN. Le prix vient toujours du catalogue.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -466,7 +466,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "if(!pm.collectionVariables.get(\"adminEmail\")){ pm.execution.skipRequest(); }"
+                  "if(!pm.variables.get(\"adminEmail\")){ pm.execution.skipRequest(); }"
                 ]
               }
             },
@@ -1527,7 +1527,67 @@
       "name": "2 - Catalogue Service (8082)",
       "item": [
         {
-          "name": "Creer une categorie (201)",
+          "name": "Creer une categorie sans jeton (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{catalogueUrl}}/api/categories",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Interdite\", \"description\": \"Test\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", function(){ pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Creer une categorie en CLIENT (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
+            "url": "{{catalogueUrl}}/api/categories",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Interdite\", \"description\": \"Test\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", function(){ pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ADMIN] Creer une categorie (201)",
           "request": {
             "method": "POST",
             "header": [
@@ -1553,6 +1613,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -1566,7 +1635,7 @@
           ]
         },
         {
-          "name": "Creer une seconde categorie (201)",
+          "name": "[ADMIN] Creer une seconde categorie (201)",
           "request": {
             "method": "POST",
             "header": [
@@ -1592,6 +1661,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -1604,7 +1682,7 @@
           ]
         },
         {
-          "name": "Creer categorie doublon (400/409)",
+          "name": "[ADMIN] Creer categorie doublon (400/409)",
           "request": {
             "method": "POST",
             "header": [
@@ -1630,6 +1708,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -1641,13 +1728,17 @@
           ]
         },
         {
-          "name": "Creer categorie nom vide (400)",
+          "name": "[ADMIN] Creer categorie nom vide (400)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
             "url": "{{catalogueUrl}}/api/categories",
@@ -1663,6 +1754,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -1674,13 +1774,17 @@
           ]
         },
         {
-          "name": "Creer categorie nom trop long (400)",
+          "name": "[ADMIN] Creer categorie nom trop long (400)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
             "url": "{{catalogueUrl}}/api/categories",
@@ -1695,6 +1799,15 @@
             }
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -1720,7 +1833,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status 200\", function(){ pm.response.to.have.status(200); });",
-                  "pm.test(\"Au moins 2 categories\", function(){ var b = pm.response.json(); pm.expect(Array.isArray(b) && b.length >= 2).to.be.true; });"
+                  "if (pm.collectionVariables.get(\"adminToken\")) { pm.test(\"Au moins 2 categories\", function(){ var b = pm.response.json(); pm.expect(Array.isArray(b) && b.length >= 2).to.be.true; }); }",
+                  "if (!pm.collectionVariables.get(\"adminToken\") && pm.response.json().length) { pm.collectionVariables.set(\"categoryId\", pm.response.json()[0].id); }"
                 ]
               }
             }
@@ -1784,7 +1898,7 @@
           ]
         },
         {
-          "name": "Modifier une categorie (200)",
+          "name": "[ADMIN] Modifier une categorie (200)",
           "request": {
             "method": "PUT",
             "header": [
@@ -1810,6 +1924,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -1822,13 +1945,17 @@
           ]
         },
         {
-          "name": "Modifier categorie inexistante (404)",
+          "name": "[ADMIN] Modifier categorie inexistante (404)",
           "request": {
             "method": "PUT",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
             "url": "{{catalogueUrl}}/api/categories/99999999",
@@ -1844,6 +1971,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -1855,7 +1991,7 @@
           ]
         },
         {
-          "name": "Creer un service (201)",
+          "name": "[ADMIN] Creer un service (201)",
           "request": {
             "method": "POST",
             "header": [
@@ -1881,6 +2017,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -1895,7 +2040,7 @@
           ]
         },
         {
-          "name": "Creer un second service cher (201)",
+          "name": "[ADMIN] Creer un second service cher (201)",
           "request": {
             "method": "POST",
             "header": [
@@ -1921,6 +2066,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -1933,13 +2087,17 @@
           ]
         },
         {
-          "name": "Creer service prix negatif (400)",
+          "name": "[ADMIN] Creer service prix negatif (400)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
             "url": "{{catalogueUrl}}/api/services",
@@ -1955,6 +2113,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -1966,13 +2133,17 @@
           ]
         },
         {
-          "name": "Creer service duree zero (400)",
+          "name": "[ADMIN] Creer service duree zero (400)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
             "url": "{{catalogueUrl}}/api/services",
@@ -1988,6 +2159,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -1999,13 +2179,17 @@
           ]
         },
         {
-          "name": "Creer service sans categorie (400)",
+          "name": "[ADMIN] Creer service sans categorie (400)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
             "url": "{{catalogueUrl}}/api/services",
@@ -2021,6 +2205,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -2032,13 +2225,17 @@
           ]
         },
         {
-          "name": "Creer service categorie inexistante (404)",
+          "name": "[ADMIN] Creer service categorie inexistante (404)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
             "url": "{{catalogueUrl}}/api/services",
@@ -2054,6 +2251,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -2065,13 +2271,17 @@
           ]
         },
         {
-          "name": "Creer service statut invalide (400)",
+          "name": "[ADMIN] Creer service statut invalide (400)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
             "url": "{{catalogueUrl}}/api/services",
@@ -2086,6 +2296,15 @@
             }
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -2111,7 +2330,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status 200\", function(){ pm.response.to.have.status(200); });",
-                  "pm.test(\"Au moins 2 services\", function(){ var b = pm.response.json(); pm.expect(Array.isArray(b) && b.length >= 2).to.be.true; });"
+                  "if (pm.collectionVariables.get(\"adminToken\")) { pm.test(\"Au moins 2 services\", function(){ var b = pm.response.json(); pm.expect(Array.isArray(b) && b.length >= 2).to.be.true; }); }",
+                  "if (!pm.collectionVariables.get(\"adminToken\") && pm.response.json().length) { pm.collectionVariables.set(\"serviceId\", pm.response.json()[0].id); pm.collectionVariables.set(\"servicePrice\", pm.response.json()[0].price); }"
                 ]
               }
             }
@@ -2208,7 +2428,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status 200\", function(){ pm.response.to.have.status(200); });",
-                  "pm.test(\"2 services dans la categorie\", function(){ var b = pm.response.json(); pm.expect(b.length >= 2).to.be.true; });"
+                  "if (pm.collectionVariables.get(\"adminToken\")) { pm.test(\"2 services dans la categorie\", function(){ var b = pm.response.json(); pm.expect(b.length >= 2).to.be.true; }); }"
                 ]
               }
             }
@@ -2242,6 +2462,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -2274,7 +2503,7 @@
           ]
         },
         {
-          "name": "Modifier un service (200)",
+          "name": "[ADMIN] Modifier un service (200)",
           "request": {
             "method": "PUT",
             "header": [
@@ -2300,25 +2529,39 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status 200\", function(){ pm.response.to.have.status(200); });",
-                  "pm.test(\"Duree 90\", function(){ var b = pm.response.json(); pm.expect(b.duration === 90).to.be.true; });"
+                  "pm.test(\"Duree 90\", function(){ var b = pm.response.json(); pm.expect(b.duration === 90).to.be.true; });",
+                  "if (pm.response.code < 300) { pm.collectionVariables.set(\"servicePrice\", pm.response.json().price); }"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Modifier service inexistant (404)",
+          "name": "[ADMIN] Modifier service inexistant (404)",
           "request": {
             "method": "PUT",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
             "url": "{{catalogueUrl}}/api/services/99999999",
@@ -2334,6 +2577,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -2345,7 +2597,7 @@
           ]
         },
         {
-          "name": "Rendre un service indisponible (200)",
+          "name": "[ADMIN] Rendre un service indisponible (200)",
           "request": {
             "method": "PATCH",
             "header": [
@@ -2370,6 +2622,15 @@
             }
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -2411,6 +2672,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -2423,13 +2693,17 @@
           ]
         },
         {
-          "name": "Changer statut invalide (400)",
+          "name": "[ADMIN] Changer statut invalide (400)",
           "request": {
             "method": "PATCH",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
             "url": "{{catalogueUrl}}/api/services/{{serviceId2}}/status",
@@ -2445,6 +2719,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -2456,13 +2739,17 @@
           ]
         },
         {
-          "name": "Changer statut manquant (400)",
+          "name": "[ADMIN] Changer statut manquant (400)",
           "request": {
             "method": "PATCH",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
             "url": "{{catalogueUrl}}/api/services/{{serviceId2}}/status",
@@ -2478,6 +2765,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -2489,13 +2785,17 @@
           ]
         },
         {
-          "name": "Changer statut service inexistant (404)",
+          "name": "[ADMIN] Changer statut service inexistant (404)",
           "request": {
             "method": "PATCH",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
             "url": "{{catalogueUrl}}/api/services/99999999/status",
@@ -2511,6 +2811,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -2522,7 +2831,7 @@
           ]
         },
         {
-          "name": "Supprimer le service 2 (204)",
+          "name": "[ADMIN] Supprimer le service 2 (204)",
           "request": {
             "method": "DELETE",
             "header": [
@@ -2535,6 +2844,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -2546,32 +2864,27 @@
           ]
         },
         {
-          "name": "Supprimer service inexistant (404)",
+          "name": "[ADMIN] Supprimer service inexistant (404)",
           "request": {
             "method": "DELETE",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
             "url": "{{catalogueUrl}}/api/services/99999999"
           },
           "event": [
             {
-              "listen": "test",
+              "listen": "prerequest",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status 404\", function(){ pm.response.to.have.status(404); });"
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
                 ]
               }
-            }
-          ]
-        },
-        {
-          "name": "Supprimer categorie inexistante (404)",
-          "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": "{{catalogueUrl}}/api/categories/99999999"
-          },
-          "event": [
+            },
             {
               "listen": "test",
               "script": {
@@ -2584,7 +2897,40 @@
           ]
         },
         {
-          "name": "Supprimer la categorie 2 vide (204)",
+          "name": "[ADMIN] Supprimer categorie inexistante (404)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{catalogueUrl}}/api/categories/99999999"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", function(){ pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ADMIN] Supprimer la categorie 2 vide (204)",
           "request": {
             "method": "DELETE",
             "header": [
@@ -2596,6 +2942,15 @@
             "url": "{{catalogueUrl}}/api/categories/{{categoryId2}}"
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -2613,7 +2968,7 @@
       "name": "3 - Provider Service (8083)",
       "item": [
         {
-          "name": "Creer un Provider (201)",
+          "name": "Creer un Provider sans jeton (401)",
           "request": {
             "method": "POST",
             "header": [
@@ -2625,7 +2980,44 @@
             "url": "{{providerUrl}}/api/providers",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"userId\": {{providerUserId}},\n  \"firstName\": \"Ahmed\",\n  \"lastName\": \"Ben Ali\",\n  \"email\": \"ahmed.{{runId}}@example.com\",\n  \"phone\": \"+21612345678\",\n  \"description\": \"Plombier professionnel\",\n  \"experienceYears\": 5\n}",
+              "raw": "{\n  \"userId\": {{providerUserId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", function(){ pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Creer un Provider (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
+              }
+            ],
+            "url": "{{providerUrl}}/api/providers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": {{providerUserId}},\n  \"description\": \"Plombier professionnel\",\n  \"experienceYears\": 5\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2648,19 +3040,23 @@
           ]
         },
         {
-          "name": "Creer meme email (409)",
+          "name": "Creer un second profil pour le meme utilisateur (409)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
               }
             ],
             "url": "{{providerUrl}}/api/providers",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"userId\": {{providerUserId}},\n  \"firstName\": \"Ahmed\",\n  \"lastName\": \"Ben Ali\",\n  \"email\": \"ahmed.{{runId}}@example.com\",\n  \"phone\": \"+21612345678\",\n  \"experienceYears\": 5\n}",
+              "raw": "{\n  \"userId\": {{providerUserId}},\n  \"experienceYears\": 5\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2688,12 +3084,16 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
               }
             ],
             "url": "{{providerUrl}}/api/providers",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"userId\": null,\n  \"firstName\": \"\",\n  \"lastName\": \"X\",\n  \"email\": \"pas-un-email\"\n}",
+              "raw": "{\n  \"userId\": null\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2721,12 +3121,16 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
               }
             ],
             "url": "{{providerUrl}}/api/providers",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"userId\": 9,\n  \"firstName\": \"N\",\n  \"lastName\": \"N\",\n  \"email\": \"neg.{{runId}}@example.com\",\n  \"experienceYears\": -5\n}",
+              "raw": "{\n  \"userId\": {{providerUserId}},\n  \"experienceYears\": -5\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2747,13 +3151,27 @@
           ]
         },
         {
-          "name": "Lister les Providers (200)",
+          "name": "[ADMIN] Lister les Providers (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
             "url": "{{providerUrl}}/api/providers"
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -2769,7 +3187,12 @@
           "name": "Provider par ID (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
+              }
+            ],
             "url": "{{providerUrl}}/api/providers/{{providerId}}"
           },
           "event": [
@@ -2785,13 +3208,27 @@
           ]
         },
         {
-          "name": "Provider inexistant (404)",
+          "name": "[ADMIN] Provider inexistant (404)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
             "url": "{{providerUrl}}/api/providers/99999999"
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -2807,7 +3244,12 @@
           "name": "Provider ID non numerique (400)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
+              }
+            ],
             "url": "{{providerUrl}}/api/providers/abc"
           },
           "event": [
@@ -2823,6 +3265,43 @@
           ]
         },
         {
+          "name": "Modifier un Provider en CLIENT (403)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
+            "url": "{{providerUrl}}/api/providers/{{providerId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Interdit\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", function(){ pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Modifier un Provider (200)",
           "request": {
             "method": "PUT",
@@ -2830,12 +3309,16 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
               }
             ],
             "url": "{{providerUrl}}/api/providers/{{providerId}}",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"userId\": {{providerUserId}},\n  \"firstName\": \"Ahmed\",\n  \"lastName\": \"Ben Ali\",\n  \"email\": \"ahmed.{{runId}}@example.com\",\n  \"phone\": \"+21612345678\",\n  \"description\": \"Plombier et chauffagiste\",\n  \"experienceYears\": 7\n}",
+              "raw": "{\n  \"description\": \"Plombier et chauffagiste\",\n  \"experienceYears\": 7\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2857,19 +3340,23 @@
           ]
         },
         {
-          "name": "Modifier Provider inexistant (404)",
+          "name": "[ADMIN] Modifier Provider inexistant (404)",
           "request": {
             "method": "PUT",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
             "url": "{{providerUrl}}/api/providers/99999999",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"userId\": 1,\n  \"firstName\": \"A\",\n  \"lastName\": \"B\",\n  \"email\": \"ghost@example.com\"\n}",
+              "raw": "{\n  \"description\": \"Fantome\",\n  \"experienceYears\": 1\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2878,6 +3365,15 @@
             }
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -2893,7 +3389,12 @@
           "name": "Activer (200)",
           "request": {
             "method": "PATCH",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
+              }
+            ],
             "url": "{{providerUrl}}/api/providers/{{providerId}}/activate"
           },
           "event": [
@@ -2913,7 +3414,12 @@
           "name": "Suspendre (200)",
           "request": {
             "method": "PATCH",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
+              }
+            ],
             "url": "{{providerUrl}}/api/providers/{{providerId}}/suspend"
           },
           "event": [
@@ -2933,7 +3439,12 @@
           "name": "Reactiver (200)",
           "request": {
             "method": "PATCH",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
+              }
+            ],
             "url": "{{providerUrl}}/api/providers/{{providerId}}/activate"
           },
           "event": [
@@ -2950,13 +3461,27 @@
           ]
         },
         {
-          "name": "Activer inexistant (404)",
+          "name": "[ADMIN] Activer inexistant (404)",
           "request": {
             "method": "PATCH",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
             "url": "{{providerUrl}}/api/providers/99999999/activate"
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -2976,12 +3501,16 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
               }
             ],
             "url": "{{providerUrl}}/api/skills",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Soudure-{{runId}}\",\n  \"description\": \"Installation et reparation\"\n}",
+              "raw": "{\n  \"name\": \"Reparation fuite {{runId}}\",\n  \"description\": \"Installation et reparation\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3010,12 +3539,16 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
               }
             ],
             "url": "{{providerUrl}}/api/skills",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Soudure-{{runId}}\",\n  \"description\": \"Doublon\"\n}",
+              "raw": "{\n  \"name\": \"Reparation fuite {{runId}}\",\n  \"description\": \"Doublon\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3043,6 +3576,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
               }
             ],
             "url": "{{providerUrl}}/api/skills",
@@ -3072,7 +3609,12 @@
           "name": "Lister les Skills (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
+              }
+            ],
             "url": "{{providerUrl}}/api/skills"
           },
           "event": [
@@ -3091,7 +3633,12 @@
           "name": "Skill par ID (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
+              }
+            ],
             "url": "{{providerUrl}}/api/skills/{{skillId}}"
           },
           "event": [
@@ -3110,7 +3657,12 @@
           "name": "Skill inexistante (404)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
+              }
+            ],
             "url": "{{providerUrl}}/api/skills/99999999"
           },
           "event": [
@@ -3126,19 +3678,23 @@
           ]
         },
         {
-          "name": "Modifier une Skill (200)",
+          "name": "[ADMIN] Modifier une Skill (200)",
           "request": {
             "method": "PUT",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
             "url": "{{providerUrl}}/api/skills/{{skillId}}",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Soudure-{{runId}}\",\n  \"description\": \"Sanitaire et chauffage\"\n}",
+              "raw": "{\n  \"name\": \"Reparation fuite {{runId}}\",\n  \"description\": \"Sanitaire et chauffage\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3147,6 +3703,15 @@
             }
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -3166,6 +3731,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
               }
             ],
             "url": "{{providerUrl}}/api/providers/{{providerId}}/skills",
@@ -3180,6 +3749,15 @@
             }
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -3200,6 +3778,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
               }
             ],
             "url": "{{providerUrl}}/api/providers/{{providerId}}/skills",
@@ -3214,6 +3796,15 @@
             }
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -3233,6 +3824,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
               }
             ],
             "url": "{{providerUrl}}/api/providers/{{providerId}}/skills",
@@ -3266,6 +3861,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
               }
             ],
             "url": "{{providerUrl}}/api/providers/{{providerId}}/skills",
@@ -3295,10 +3894,24 @@
           "name": "Lister Skills du Provider (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
+              }
+            ],
             "url": "{{providerUrl}}/api/providers/{{providerId}}/skills"
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -3312,13 +3925,27 @@
           ]
         },
         {
-          "name": "Supprimer Skill utilisee (409)",
+          "name": "[ADMIN] Supprimer Skill utilisee (409)",
           "request": {
             "method": "DELETE",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
             "url": "{{providerUrl}}/api/skills/{{skillId}}"
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -3334,10 +3961,24 @@
           "name": "Retirer Skill du Provider (204)",
           "request": {
             "method": "DELETE",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
+              }
+            ],
             "url": "{{providerUrl}}/api/providers/{{providerId}}/skills/{{skillId}}"
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -3350,13 +3991,27 @@
           ]
         },
         {
-          "name": "Supprimer la Skill (204)",
+          "name": "[ADMIN] Supprimer la Skill (204)",
           "request": {
             "method": "DELETE",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
             "url": "{{providerUrl}}/api/skills/{{skillId}}"
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -3376,6 +4031,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
               }
             ],
             "url": "{{providerUrl}}/api/providers/{{providerId}}/zones",
@@ -3410,6 +4069,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
               }
             ],
             "url": "{{providerUrl}}/api/providers/{{providerId}}/zones",
@@ -3439,7 +4102,12 @@
           "name": "Lister les zones (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
+              }
+            ],
             "url": "{{providerUrl}}/api/providers/{{providerId}}/zones"
           },
           "event": [
@@ -3462,6 +4130,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
               }
             ],
             "url": "{{providerUrl}}/api/providers/{{providerId}}/zones/{{zoneId}}",
@@ -3495,6 +4167,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
               }
             ],
             "url": "{{providerUrl}}/api/providers/{{providerId}}/zones/99999999",
@@ -3524,7 +4200,12 @@
           "name": "Supprimer une zone (204)",
           "request": {
             "method": "DELETE",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
+              }
+            ],
             "url": "{{providerUrl}}/api/providers/{{providerId}}/zones/{{zoneId}}"
           },
           "event": [
@@ -3547,6 +4228,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
               }
             ],
             "url": "{{providerUrl}}/api/providers/{{providerId}}/availabilities",
@@ -3581,6 +4266,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
               }
             ],
             "url": "{{providerUrl}}/api/providers/{{providerId}}/availabilities",
@@ -3614,6 +4303,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
               }
             ],
             "url": "{{providerUrl}}/api/providers/{{providerId}}/availabilities",
@@ -3643,7 +4336,12 @@
           "name": "Lister disponibilites (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
+              }
+            ],
             "url": "{{providerUrl}}/api/providers/{{providerId}}/availabilities"
           },
           "event": [
@@ -3666,6 +4364,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
               }
             ],
             "url": "{{providerUrl}}/api/providers/{{providerId}}/availabilities/{{availabilityId}}",
@@ -3695,7 +4397,12 @@
           "name": "Supprimer disponibilite (204)",
           "request": {
             "method": "DELETE",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
+              }
+            ],
             "url": "{{providerUrl}}/api/providers/{{providerId}}/availabilities/{{availabilityId}}"
           },
           "event": [
@@ -3705,6 +4412,103 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status 204\", function(){ pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Inscription du second PROVIDER (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{userUrl}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Second\",\n  \"lastname\": \"Prestataire\",\n  \"email\": \"provider2.{{runId}}@example.com\",\n  \"password\": \"Passw0rd!123\",\n  \"role\": \"PROVIDER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", function(){ pm.response.to.have.status(201); });",
+                  "if (pm.response.code < 300) { pm.collectionVariables.set(\"providerToken2\", pm.response.json().accessToken); }",
+                  "if (pm.response.code < 300) { pm.collectionVariables.set(\"providerUserId2\", pm.response.json().user.id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Creer le second Provider (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken2}}"
+              }
+            ],
+            "url": "{{providerUrl}}/api/providers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": {{providerUserId2}},\n  \"description\": \"Electricien\",\n  \"experienceYears\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", function(){ pm.response.to.have.status(201); });",
+                  "if (pm.response.code < 300) { pm.collectionVariables.set(\"providerId2\", pm.response.json().id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Activer le second Provider (200)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken2}}"
+              }
+            ],
+            "url": "{{providerUrl}}/api/providers/{{providerId2}}/activate"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function(){ pm.response.to.have.status(200); });"
                 ]
               }
             }
@@ -3723,12 +4527,16 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{bookingUrl}}/api/bookings",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"clientId\": {{clientId}},\n  \"providerId\": {{providerId}},\n  \"serviceId\": {{serviceId}},\n  \"bookingDate\": \"{{bookingDate}}\",\n  \"startTime\": \"09:00:00\",\n  \"endTime\": \"10:00:00\",\n  \"totalPrice\": {{servicePrice}}\n}",
+              "raw": "{\n  \"clientId\": {{clientId}},\n  \"providerId\": {{providerId}},\n  \"serviceId\": {{serviceId}},\n  \"bookingDate\": \"{{bookingDate}}\",\n  \"startTime\": \"09:00:00\",\n  \"endTime\": \"10:00:00\",\n  \"totalPrice\": 1.000\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3758,7 +4566,79 @@
                   "pm.test(\"Status 201\", function(){ pm.response.to.have.status(201); });",
                   "if (pm.response.code < 300) { try { var v = pm.response.json().id; if (v !== undefined && v !== null) pm.collectionVariables.set(\"bookingId\", v); } catch(e) {} }",
                   "pm.test(\"Statut PENDING\", function(){ var b = pm.response.json(); pm.expect(b.status === \"PENDING\").to.be.true; });",
-                  "pm.test(\"Historique initial\", function(){ var b = pm.response.json(); pm.expect(Array.isArray(b.history) && b.history.length >= 1).to.be.true; });"
+                  "pm.test(\"Historique initial\", function(){ var b = pm.response.json(); pm.expect(Array.isArray(b.history) && b.history.length >= 1).to.be.true; });",
+                  "pm.test(\"Nom du prestataire et de la prestation\", function(){ var b = pm.response.json(); pm.expect(b.providerName).to.eql(\"Prestataire Test\"); pm.expect(b.serviceName).to.be.a(\"string\"); });",
+                  "pm.test(\"Prix du catalogue, pas celui envoye\", function(){ pm.expect(Number(pm.response.json().totalPrice)).to.eql(Number(pm.collectionVariables.get(\"servicePrice\"))); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Creer sans jeton (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{bookingUrl}}/api/bookings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientId\": {{clientId}},\n  \"providerId\": {{providerId}},\n  \"serviceId\": {{serviceId}},\n  \"bookingDate\": \"{{bookingDate}}\",\n  \"startTime\": \"10:00:00\",\n  \"endTime\": \"11:00:00\",\n  \"totalPrice\": {{servicePrice}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", function(){ pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Creer au nom d'un autre client (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken2}}"
+              }
+            ],
+            "url": "{{bookingUrl}}/api/bookings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientId\": {{clientId}},\n  \"providerId\": {{providerId}},\n  \"serviceId\": {{serviceId}},\n  \"bookingDate\": \"{{bookingDate}}\",\n  \"startTime\": \"10:00:00\",\n  \"endTime\": \"11:00:00\",\n  \"totalPrice\": {{servicePrice}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", function(){ pm.response.to.have.status(403); });"
                 ]
               }
             }
@@ -3772,6 +4652,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{bookingUrl}}/api/bookings",
@@ -3805,6 +4689,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{bookingUrl}}/api/bookings",
@@ -3839,12 +4727,16 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{bookingUrl}}/api/bookings",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"clientId\": {{clientId}},\n  \"providerId\": {{providerId}}0,\n  \"serviceId\": {{serviceId}},\n  \"bookingDate\": \"{{bookingDate}}\",\n  \"startTime\": \"09:00:00\",\n  \"endTime\": \"10:00:00\",\n  \"totalPrice\": {{servicePrice}}\n}",
+              "raw": "{\n  \"clientId\": {{clientId}},\n  \"providerId\": {{providerId2}},\n  \"serviceId\": {{serviceId}},\n  \"bookingDate\": \"{{bookingDate}}\",\n  \"startTime\": \"09:00:00\",\n  \"endTime\": \"10:00:00\",\n  \"totalPrice\": {{servicePrice}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3873,6 +4765,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{bookingUrl}}/api/bookings",
@@ -3906,6 +4802,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{bookingUrl}}/api/bookings",
@@ -3939,6 +4839,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{bookingUrl}}/api/bookings",
@@ -3972,6 +4876,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{bookingUrl}}/api/bookings",
@@ -4005,6 +4913,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{bookingUrl}}/api/bookings",
@@ -4038,6 +4950,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{bookingUrl}}/api/bookings",
@@ -4071,6 +4987,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{bookingUrl}}/api/bookings",
@@ -4097,13 +5017,27 @@
           ]
         },
         {
-          "name": "Lister toutes les reservations (200)",
+          "name": "[ADMIN] Lister toutes les reservations (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
             "url": "{{bookingUrl}}/api/bookings"
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -4117,10 +5051,39 @@
           ]
         },
         {
+          "name": "Lister toutes les reservations en CLIENT (403)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
+            "url": "{{bookingUrl}}/api/bookings"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", function(){ pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Reservation par ID (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{bookingUrl}}/api/bookings/{{bookingId}}"
           },
           "event": [
@@ -4137,10 +5100,63 @@
           ]
         },
         {
+          "name": "Reservation par ID, son prestataire (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
+              }
+            ],
+            "url": "{{bookingUrl}}/api/bookings/{{bookingId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function(){ pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reservation d'un autre (403)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken2}}"
+              }
+            ],
+            "url": "{{bookingUrl}}/api/bookings/{{bookingId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", function(){ pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Reservation inexistante (404)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{bookingUrl}}/api/bookings/99999999"
           },
           "event": [
@@ -4159,7 +5175,12 @@
           "name": "Reservation ID non numerique (400)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{bookingUrl}}/api/bookings/abc"
           },
           "event": [
@@ -4178,7 +5199,12 @@
           "name": "Reservations d'un client (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{bookingUrl}}/api/bookings/client/{{clientId}}"
           },
           "event": [
@@ -4195,13 +5221,27 @@
           ]
         },
         {
-          "name": "Reservations d'un client sans reservation (200 vide)",
+          "name": "[ADMIN] Reservations d'un client sans reservation (200 vide)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
             "url": "{{bookingUrl}}/api/bookings/client/99999999"
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -4218,7 +5258,12 @@
           "name": "Reservations d'un prestataire (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
+              }
+            ],
             "url": "{{bookingUrl}}/api/bookings/provider/{{providerId}}"
           },
           "event": [
@@ -4235,10 +5280,39 @@
           ]
         },
         {
+          "name": "Reservations d'un prestataire en CLIENT (403)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
+            "url": "{{bookingUrl}}/api/bookings/provider/{{providerId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", function(){ pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Planning prestataire (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
+              }
+            ],
             "url": "{{bookingUrl}}/api/bookings/provider/{{providerId}}/planning"
           },
           "event": [
@@ -4257,7 +5331,12 @@
           "name": "Planning prestataire pour une date (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
+              }
+            ],
             "url": "{{bookingUrl}}/api/bookings/provider/{{providerId}}/planning?date={{bookingDate}}"
           },
           "event": [
@@ -4277,7 +5356,12 @@
           "name": "Planning prestataire date invalide (400)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
+              }
+            ],
             "url": "{{bookingUrl}}/api/bookings/provider/{{providerId}}/planning?date=pas-une-date"
           },
           "event": [
@@ -4296,7 +5380,12 @@
           "name": "Planning client (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{bookingUrl}}/api/bookings/client/{{clientId}}/planning"
           },
           "event": [
@@ -4315,7 +5404,12 @@
           "name": "Planning client pour une date (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{bookingUrl}}/api/bookings/client/{{clientId}}/planning?date={{bookingDate}}"
           },
           "event": [
@@ -4338,6 +5432,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{bookingUrl}}/api/bookings/{{bookingId}}",
@@ -4358,7 +5456,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status 200\", function(){ pm.response.to.have.status(200); });",
-                  "pm.test(\"Creneau mis a jour\", function(){ var b = pm.response.json(); pm.expect(b.bookingDate === pm.collectionVariables.get(\"bookingDate3\") && b.startTime.indexOf(\"13:00\") === 0).to.be.true; });"
+                  "pm.test(\"Creneau mis a jour\", function(){ var b = pm.response.json(); pm.expect(b.bookingDate === pm.collectionVariables.get(\"bookingDate3\") && b.startTime.indexOf(\"13:00\") === 0).to.be.true; });",
+                  "pm.test(\"Prix inchange\", function(){ pm.expect(Number(pm.response.json().totalPrice)).to.eql(Number(pm.collectionVariables.get(\"servicePrice\"))); });"
                 ]
               }
             }
@@ -4372,6 +5471,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{bookingUrl}}/api/bookings/{{bookingId2}}",
@@ -4405,6 +5508,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{bookingUrl}}/api/bookings/{{bookingId}}",
@@ -4438,6 +5545,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{bookingUrl}}/api/bookings/99999999",
@@ -4464,6 +5575,43 @@
           ]
         },
         {
+          "name": "Confirmer sans payer en CLIENT (403)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
+            "url": "{{bookingUrl}}/api/bookings/{{bookingId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bookingDate\": \"{{bookingDate3}}\",\n  \"startTime\": \"13:00:00\",\n  \"endTime\": \"14:30:00\",\n  \"totalPrice\": 75.000,\n  \"status\": \"CONFIRMED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", function(){ pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Confirmer la reservation PENDING -> CONFIRMED (200)",
           "request": {
             "method": "PUT",
@@ -4471,6 +5619,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
               }
             ],
             "url": "{{bookingUrl}}/api/bookings/{{bookingId}}",
@@ -4506,6 +5658,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
               }
             ],
             "url": "{{bookingUrl}}/api/bookings/{{bookingId}}",
@@ -4539,6 +5695,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
               }
             ],
             "url": "{{bookingUrl}}/api/bookings/{{bookingId}}",
@@ -4573,6 +5733,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{bookingUrl}}/api/bookings/{{bookingId}}",
@@ -4602,7 +5766,12 @@
           "name": "Annuler une reservation terminee (409)",
           "request": {
             "method": "PATCH",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{bookingUrl}}/api/bookings/{{bookingId}}/cancel"
           },
           "event": [
@@ -4625,6 +5794,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{bookingUrl}}/api/bookings/{{bookingId2}}/cancel",
@@ -4655,7 +5828,12 @@
           "name": "Annuler deux fois (409)",
           "request": {
             "method": "PATCH",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{bookingUrl}}/api/bookings/{{bookingId2}}/cancel"
           },
           "event": [
@@ -4678,6 +5856,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{bookingUrl}}/api/bookings/{{bookingId2}}",
@@ -4707,7 +5889,12 @@
           "name": "Annuler sans corps (200)",
           "request": {
             "method": "PATCH",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{bookingUrl}}/api/bookings/{{bookingIdOtherProvider}}/cancel"
           },
           "event": [
@@ -4727,7 +5914,12 @@
           "name": "Annuler reservation inexistante (404)",
           "request": {
             "method": "PATCH",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{bookingUrl}}/api/bookings/99999999/cancel"
           },
           "event": [
@@ -4750,6 +5942,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{bookingUrl}}/api/bookings",
@@ -4780,7 +5976,12 @@
           "name": "Planning exclut les reservations annulees (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
+              }
+            ],
             "url": "{{bookingUrl}}/api/bookings/provider/{{providerId}}/planning"
           },
           "event": [
@@ -4802,7 +6003,7 @@
       "name": "5 - Payment Service (8085)",
       "item": [
         {
-          "name": "Creer un paiement (201)",
+          "name": "Payer sans jeton (401)",
           "request": {
             "method": "POST",
             "header": [
@@ -4814,7 +6015,118 @@
             "url": "{{paymentUrl}}/api/payments",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"bookingId\": {{bookingId}},\n  \"clientId\": {{clientId}},\n  \"providerId\": {{providerId}},\n  \"amount\": 50.000,\n  \"currency\": \"TND\",\n  \"method\": \"CARD\",\n  \"idempotencyKey\": \"pay-{{runId}}-1\"\n}",
+              "raw": "{\n  \"bookingId\": {{bookingId}},\n  \"clientId\": {{clientId}},\n  \"providerId\": {{providerId}},\n  \"amount\": {{servicePrice}},\n  \"currency\": \"TND\",\n  \"method\": \"CARD\",\n  \"idempotencyKey\": \"pay-{{runId}}-1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", function(){ pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Payer la reservation d'un autre (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken2}}"
+              }
+            ],
+            "url": "{{paymentUrl}}/api/payments",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bookingId\": {{bookingId}},\n  \"clientId\": {{clientId}},\n  \"providerId\": {{providerId}},\n  \"amount\": {{servicePrice}},\n  \"currency\": \"TND\",\n  \"method\": \"CARD\",\n  \"idempotencyKey\": \"pay-{{runId}}-1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", function(){ pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Payer moins que le prix (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
+            "url": "{{paymentUrl}}/api/payments",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bookingId\": {{bookingId}},\n  \"clientId\": {{clientId}},\n  \"providerId\": {{providerId}},\n  \"amount\": 0.500,\n  \"currency\": \"TND\",\n  \"method\": \"CARD\",\n  \"idempotencyKey\": \"pay-{{runId}}-1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", function(){ pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Creer un paiement (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
+            "url": "{{paymentUrl}}/api/payments",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bookingId\": {{bookingId}},\n  \"clientId\": {{clientId}},\n  \"providerId\": {{providerId}},\n  \"amount\": {{servicePrice}},\n  \"currency\": \"TND\",\n  \"method\": \"CARD\",\n  \"idempotencyKey\": \"pay-{{runId}}-1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4831,7 +6143,7 @@
                   "pm.test(\"Status 201\", function(){ pm.response.to.have.status(201); });",
                   "if (pm.response.code < 300) { try { var v = pm.response.json().id; if (v !== undefined && v !== null) pm.collectionVariables.set(\"paymentId\", v); } catch(e) {} }",
                   "pm.test(\"Statut SUCCEEDED\", function(){ var b = pm.response.json(); pm.expect(b.status === \"SUCCEEDED\").to.be.true; });",
-                  "pm.test(\"Montant 50\", function(){ var b = pm.response.json(); pm.expect(Number(b.amount) === 50).to.be.true; });"
+                  "pm.test(\"Montant = prix de la reservation\", function(){ pm.expect(Number(pm.response.json().amount)).to.eql(Number(pm.collectionVariables.get(\"servicePrice\"))); });"
                 ]
               }
             }
@@ -4845,12 +6157,16 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{paymentUrl}}/api/payments",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"bookingId\": {{bookingId}},\n  \"clientId\": {{clientId}},\n  \"providerId\": {{providerId}},\n  \"amount\": 50.000,\n  \"currency\": \"TND\",\n  \"method\": \"CARD\",\n  \"idempotencyKey\": \"pay-{{runId}}-1\"\n}",
+              "raw": "{\n  \"bookingId\": {{bookingId}},\n  \"clientId\": {{clientId}},\n  \"providerId\": {{providerId}},\n  \"amount\": {{servicePrice}},\n  \"currency\": \"TND\",\n  \"method\": \"CARD\",\n  \"idempotencyKey\": \"pay-{{runId}}-1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4879,12 +6195,16 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{paymentUrl}}/api/payments",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"bookingId\": {{bookingId}},\n  \"clientId\": {{clientId}},\n  \"providerId\": {{providerId}},\n  \"amount\": 50.000,\n  \"currency\": \"TND\",\n  \"method\": \"CARD\",\n  \"idempotencyKey\": \"pay-{{runId}}-autre\"\n}",
+              "raw": "{\n  \"bookingId\": {{bookingId}},\n  \"clientId\": {{clientId}},\n  \"providerId\": {{providerId}},\n  \"amount\": {{servicePrice}},\n  \"currency\": \"TND\",\n  \"method\": \"CARD\",\n  \"idempotencyKey\": \"pay-{{runId}}-autre\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4905,19 +6225,23 @@
           ]
         },
         {
-          "name": "Montant au-dessus du plafond (402)",
+          "name": "[ADMIN] Creer une prestation au-dessus du plafond (201)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
-            "url": "{{paymentUrl}}/api/payments",
+            "url": "{{catalogueUrl}}/api/services",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"bookingId\": {{bookingId3}},\n  \"clientId\": {{clientId}},\n  \"providerId\": {{providerId}},\n  \"amount\": 10000.001,\n  \"currency\": \"TND\",\n  \"method\": \"CARD\",\n  \"idempotencyKey\": \"pay-{{runId}}-gros\"\n}",
+              "raw": "{\n  \"name\": \"Chantier hors plafond {{runId}}\",\n  \"description\": \"Test du plafond de paiement\",\n  \"price\": 10000.001,\n  \"duration\": 60,\n  \"categoryId\": {{categoryId}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4926,6 +6250,109 @@
             }
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", function(){ pm.response.to.have.status(201); });",
+                  "if (pm.response.code < 300) { pm.collectionVariables.set(\"serviceIdCher\", pm.response.json().id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ADMIN] Reserver cette prestation (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
+            "url": "{{bookingUrl}}/api/bookings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientId\": {{clientId}},\n  \"providerId\": {{providerId}},\n  \"serviceId\": {{serviceIdCher}},\n  \"bookingDate\": \"{{bookingDate2}}\",\n  \"startTime\": \"17:00:00\",\n  \"endTime\": \"18:00:00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", function(){ pm.response.to.have.status(201); });",
+                  "if (pm.response.code < 300) { pm.collectionVariables.set(\"bookingIdCher\", pm.response.json().id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ADMIN] Montant au-dessus du plafond (402)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
+            "url": "{{paymentUrl}}/api/payments",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bookingId\": {{bookingIdCher}},\n  \"clientId\": {{clientId}},\n  \"providerId\": {{providerId}},\n  \"amount\": 10000.001,\n  \"currency\": \"TND\",\n  \"method\": \"CARD\",\n  \"idempotencyKey\": \"pay-{{runId}}-gros\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -4945,6 +6372,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{paymentUrl}}/api/payments",
@@ -4978,6 +6409,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{paymentUrl}}/api/payments",
@@ -5011,6 +6446,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{paymentUrl}}/api/payments",
@@ -5044,12 +6483,16 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{paymentUrl}}/api/payments",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"bookingId\": {{bookingId3}},\n  \"clientId\": {{clientId}},\n  \"providerId\": {{providerId}},\n  \"amount\": 50.000,\n  \"currency\": \"tnd\",\n  \"method\": \"CARD\",\n  \"idempotencyKey\": \"pay-{{runId}}-cur\"\n}",
+              "raw": "{\n  \"bookingId\": {{bookingId3}},\n  \"clientId\": {{clientId}},\n  \"providerId\": {{providerId}},\n  \"amount\": {{servicePrice}},\n  \"currency\": \"tnd\",\n  \"method\": \"CARD\",\n  \"idempotencyKey\": \"pay-{{runId}}-cur\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5077,12 +6520,16 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{paymentUrl}}/api/payments",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"bookingId\": {{bookingId3}},\n  \"clientId\": {{clientId}},\n  \"providerId\": {{providerId}},\n  \"amount\": 50.000,\n  \"currency\": \"TND\",\n  \"method\": \"BITCOIN\",\n  \"idempotencyKey\": \"pay-{{runId}}-met\"\n}",
+              "raw": "{\n  \"bookingId\": {{bookingId3}},\n  \"clientId\": {{clientId}},\n  \"providerId\": {{providerId}},\n  \"amount\": {{servicePrice}},\n  \"currency\": \"TND\",\n  \"method\": \"BITCOIN\",\n  \"idempotencyKey\": \"pay-{{runId}}-met\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5110,6 +6557,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{paymentUrl}}/api/payments",
@@ -5136,13 +6587,27 @@
           ]
         },
         {
-          "name": "Lister les paiements (200)",
+          "name": "[ADMIN] Lister les paiements (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
             "url": "{{paymentUrl}}/api/payments"
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -5156,10 +6621,39 @@
           ]
         },
         {
+          "name": "Lister les paiements en CLIENT (403)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
+            "url": "{{paymentUrl}}/api/payments"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", function(){ pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Paiement par ID (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{paymentUrl}}/api/payments/{{paymentId}}"
           },
           "event": [
@@ -5175,10 +6669,63 @@
           ]
         },
         {
+          "name": "Paiement par ID, son prestataire (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
+              }
+            ],
+            "url": "{{paymentUrl}}/api/payments/{{paymentId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function(){ pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Paiement d'un autre (403)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken2}}"
+              }
+            ],
+            "url": "{{paymentUrl}}/api/payments/{{paymentId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", function(){ pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Paiement inexistant (404)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{paymentUrl}}/api/payments/99999999"
           },
           "event": [
@@ -5197,7 +6744,12 @@
           "name": "Paiement d'une reservation (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{paymentUrl}}/api/payments/booking/{{bookingId}}"
           },
           "event": [
@@ -5217,7 +6769,12 @@
           "name": "Paiement d'une reservation sans paiement (404)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{paymentUrl}}/api/payments/booking/99999999"
           },
           "event": [
@@ -5236,7 +6793,12 @@
           "name": "Historique des paiements d'un client (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{paymentUrl}}/api/payments/client/{{clientId}}"
           },
           "event": [
@@ -5260,6 +6822,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{paymentUrl}}/api/payments/{{paymentId}}",
@@ -5293,6 +6859,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{paymentUrl}}/api/payments/99999999",
@@ -5326,6 +6896,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{paymentUrl}}/api/payments/{{paymentId}}",
@@ -5355,7 +6929,12 @@
           "name": "Supprimer un paiement reussi (409)",
           "request": {
             "method": "DELETE",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{paymentUrl}}/api/payments/{{paymentId}}"
           },
           "event": [
@@ -5374,7 +6953,12 @@
           "name": "Supprimer paiement inexistant (404)",
           "request": {
             "method": "DELETE",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{paymentUrl}}/api/payments/99999999"
           },
           "event": [
@@ -5393,7 +6977,12 @@
           "name": "Facture d'un paiement (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{paymentUrl}}/api/payments/{{paymentId}}/invoice"
           },
           "event": [
@@ -5414,7 +7003,12 @@
           "name": "Facture reutilisee (meme numero)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{paymentUrl}}/api/payments/{{paymentId}}/invoice"
           },
           "event": [
@@ -5434,7 +7028,12 @@
           "name": "Facture paiement inexistant (404)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{paymentUrl}}/api/payments/99999999/invoice"
           },
           "event": [
@@ -5450,6 +7049,43 @@
           ]
         },
         {
+          "name": "Rembourser le paiement d'un autre (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken2}}"
+              }
+            ],
+            "url": "{{paymentUrl}}/api/payments/{{paymentId}}/refund",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 1.000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", function(){ pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Remboursement partiel (201)",
           "request": {
             "method": "POST",
@@ -5457,12 +7093,16 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{paymentUrl}}/api/payments/{{paymentId}}/refund",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"amount\": 10.000,\n  \"reason\": \"Geste commercial\"\n}",
+              "raw": "{\n  \"amount\": 1.000,\n  \"reason\": \"Geste commercial\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5491,12 +7131,16 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{paymentUrl}}/api/payments/{{paymentId}}/refund",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"amount\": 500.000\n}",
+              "raw": "{\n  \"amount\": 99999.000\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5524,6 +7168,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{paymentUrl}}/api/payments/{{paymentId}}/refund",
@@ -5553,7 +7201,12 @@
           "name": "Remboursement paiement inexistant (404)",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{paymentUrl}}/api/payments/99999999/refund"
           },
           "event": [
@@ -5572,7 +7225,12 @@
           "name": "Lister les remboursements (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{paymentUrl}}/api/payments/{{paymentId}}/refunds"
           },
           "event": [
@@ -5592,7 +7250,12 @@
           "name": "Remboursements paiement inexistant (404)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{paymentUrl}}/api/payments/99999999/refunds"
           },
           "event": [
@@ -5611,7 +7274,12 @@
           "name": "Remboursement total du reste sans corps (201)",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{paymentUrl}}/api/payments/{{paymentId}}/refund"
           },
           "event": [
@@ -5621,7 +7289,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status 201\", function(){ pm.response.to.have.status(201); });",
-                  "pm.test(\"Reste 40 rembourse\", function(){ var b = pm.response.json(); pm.expect(Number(b.amount) === 40).to.be.true; });"
+                  "pm.test(\"Tout le reste est rembourse\", function(){ pm.expect(Number(pm.response.json().amount)).to.be.closeTo(Number(pm.collectionVariables.get(\"servicePrice\")) - 1, 0.0001); });"
                 ]
               }
             }
@@ -5631,7 +7299,12 @@
           "name": "Paiement apres remboursement total : statut REFUNDED (200)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{paymentUrl}}/api/payments/{{paymentId}}"
           },
           "event": [
@@ -5651,7 +7324,12 @@
           "name": "Rembourser un paiement deja rembourse (409)",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{paymentUrl}}/api/payments/{{paymentId}}/refund"
           },
           "event": [
@@ -5703,6 +7381,10 @@
               {
                 "key": "X-User-Role",
                 "value": "CLIENT"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{reviewUrl}}/api/reviews/booking/{{bookingId}}/eligibility",
@@ -5770,6 +7452,10 @@
               {
                 "key": "X-User-Role",
                 "value": "CLIENT"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{reviewUrl}}/api/reviews",
@@ -5811,6 +7497,10 @@
               {
                 "key": "X-User-Role",
                 "value": "CLIENT"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{reviewUrl}}/api/reviews",
@@ -5852,6 +7542,10 @@
               {
                 "key": "X-User-Role",
                 "value": "CLIENT"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{reviewUrl}}/api/reviews",
@@ -5893,6 +7587,10 @@
               {
                 "key": "X-User-Role",
                 "value": "CLIENT"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{reviewUrl}}/api/reviews",
@@ -5934,6 +7632,10 @@
               {
                 "key": "X-User-Role",
                 "value": "CLIENT"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{reviewUrl}}/api/reviews",
@@ -5977,6 +7679,10 @@
               {
                 "key": "X-User-Role",
                 "value": "CLIENT"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{reviewUrl}}/api/reviews",
@@ -6018,6 +7724,10 @@
               {
                 "key": "X-User-Role",
                 "value": "CLIENT"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{reviewUrl}}/api/reviews",
@@ -6161,6 +7871,10 @@
               {
                 "key": "X-User-Role",
                 "value": "CLIENT"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{reviewUrl}}/api/reviews/client/{{clientId}}"
@@ -6189,6 +7903,10 @@
               {
                 "key": "X-User-Role",
                 "value": "CLIENT"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{reviewUrl}}/api/reviews/client/99999999"
@@ -6236,6 +7954,10 @@
               {
                 "key": "X-User-Role",
                 "value": "ADMIN"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
             "url": "{{reviewUrl}}/api/reviews/client/{{clientId}}"
@@ -6277,6 +7999,10 @@
               {
                 "key": "X-User-Role",
                 "value": "CLIENT"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{reviewUrl}}/api/reviews/{{reviewId}}",
@@ -6328,6 +8054,10 @@
               {
                 "key": "X-User-Role",
                 "value": "CLIENT"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{reviewUrl}}/api/reviews/{{reviewId}}",
@@ -6378,6 +8108,10 @@
               {
                 "key": "X-User-Role",
                 "value": "CLIENT"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{reviewUrl}}/api/reviews/{{reviewId}}",
@@ -6428,6 +8162,10 @@
               {
                 "key": "X-User-Role",
                 "value": "CLIENT"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{reviewUrl}}/api/reviews/99999999",
@@ -6465,6 +8203,10 @@
               {
                 "key": "X-User-Role",
                 "value": "CLIENT"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{reviewUrl}}/api/reviews/{{reviewId}}/hide"
@@ -6502,6 +8244,10 @@
               {
                 "key": "X-User-Role",
                 "value": "ADMIN"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
             "url": "{{reviewUrl}}/api/reviews/{{reviewId}}/hide"
@@ -6570,6 +8316,10 @@
               {
                 "key": "X-User-Role",
                 "value": "CLIENT"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{reviewUrl}}/api/reviews/{{reviewId}}"
@@ -6607,6 +8357,10 @@
               {
                 "key": "X-User-Role",
                 "value": "CLIENT"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{reviewUrl}}/api/reviews/{{reviewId}}"
@@ -6644,6 +8398,10 @@
               {
                 "key": "X-User-Role",
                 "value": "CLIENT"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{reviewUrl}}/api/reviews/{{reviewId}}"
@@ -6681,6 +8439,10 @@
               {
                 "key": "X-User-Role",
                 "value": "CLIENT"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
               }
             ],
             "url": "{{reviewUrl}}/api/reviews/99999999"
@@ -6779,9 +8541,17 @@
               {
                 "key": "Authorization",
                 "value": "Bearer {{clientToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
-            "url": "{{notificationUrl}}/api/notifications/send"
+            "url": "{{notificationUrl}}/api/notifications/send",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"userId\": 1, \"title\": \"Test\", \"message\": \"Test\", \"type\": \"SYSTEM\"}"
+            }
           },
           "event": [
             {
@@ -7493,10 +9263,59 @@
           ]
         },
         {
-          "name": "Gateway -> provider-service : providers (200)",
+          "name": "Gateway -> provider-service : annuaire public sans token (401)",
           "request": {
             "method": "GET",
             "header": [],
+            "url": "{{gatewayUrl}}/api/providers/public"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", function(){ pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gateway -> provider-service : annuaire public (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/providers/public"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function(){ pm.response.to.have.status(200); });",
+                  "pm.test(\"Prestataires actifs, sans email\", function(){ pm.response.json().forEach(function(p){ pm.expect(p.status).to.eql(\"ACTIVE\"); pm.expect(p).to.not.have.property(\"email\"); }); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gateway -> provider-service : liste complete en CLIENT interdite (403)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{gatewayUrl}}/api/providers"
           },
           "event": [
@@ -7505,7 +9324,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status 200\", function(){ pm.response.to.have.status(200); });"
+                  "pm.test(\"Status 403\", function(){ pm.response.to.have.status(403); });"
                 ]
               }
             }
@@ -7569,10 +9388,34 @@
           ]
         },
         {
-          "name": "Gateway -> booking-service : reservation (200)",
+          "name": "Gateway -> catalogue-service : categories (200)",
           "request": {
             "method": "GET",
             "header": [],
+            "url": "{{gatewayUrl}}/api/categories"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function(){ pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gateway -> booking-service : reservation (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{gatewayUrl}}/api/bookings/{{bookingId}}"
           },
           "event": [
@@ -7588,10 +9431,34 @@
           ]
         },
         {
-          "name": "Gateway -> payment-service : paiement (200)",
+          "name": "Gateway -> booking-service : sans token (401)",
           "request": {
             "method": "GET",
             "header": [],
+            "url": "{{gatewayUrl}}/api/bookings"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", function(){ pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gateway -> payment-service : paiement (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{clientToken}}"
+              }
+            ],
             "url": "{{gatewayUrl}}/api/payments/{{paymentId}}"
           },
           "event": [
@@ -7601,6 +9468,25 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status 200\", function(){ pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gateway -> payment-service : sans token (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/payments"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", function(){ pm.response.to.have.status(401); });"
                 ]
               }
             }
@@ -7650,7 +9536,7 @@
       "name": "9 - Nettoyage",
       "item": [
         {
-          "name": "Supprimer le service de test (204)",
+          "name": "[ADMIN] Supprimer la prestation hors plafond (204)",
           "request": {
             "method": "DELETE",
             "header": [
@@ -7659,9 +9545,18 @@
                 "value": "Bearer {{adminToken}}"
               }
             ],
-            "url": "{{catalogueUrl}}/api/services/{{serviceId}}"
+            "url": "{{catalogueUrl}}/api/services/{{serviceIdCher}}"
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -7674,7 +9569,40 @@
           ]
         },
         {
-          "name": "Supprimer la categorie de test (204)",
+          "name": "[ADMIN] Supprimer le service de test (204)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{catalogueUrl}}/api/services/{{serviceId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 204\", function(){ pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ADMIN] Supprimer la categorie de test (204)",
           "request": {
             "method": "DELETE",
             "header": [
@@ -7686,6 +9614,15 @@
             "url": "{{catalogueUrl}}/api/categories/{{categoryId}}"
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -7701,7 +9638,12 @@
           "name": "Supprimer le Provider de test (204)",
           "request": {
             "method": "DELETE",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken}}"
+              }
+            ],
             "url": "{{providerUrl}}/api/providers/{{providerId}}"
           },
           "event": [
@@ -7721,7 +9663,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{providerUrl}}/api/providers/{{providerId}}"
+            "url": "{{providerUrl}}/api/providers/{{providerId}}/public-profile"
           },
           "event": [
             {
@@ -7730,6 +9672,30 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status 404\", function(){ pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Supprimer le second Provider (204)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{providerToken2}}"
+              }
+            ],
+            "url": "{{providerUrl}}/api/providers/{{providerId2}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 204\", function(){ pm.response.to.have.status(204); });"
                 ]
               }
             }
@@ -7779,6 +9745,39 @@
               }
             ],
             "url": "{{userUrl}}/api/v1/users/{{clientId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.collectionVariables.get(\"adminToken\")){ pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 204\", function(){ pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ADMIN] Supprimer le second utilisateur PROVIDER (204)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{userUrl}}/api/v1/users/{{providerUserId2}}"
           },
           "event": [
             {

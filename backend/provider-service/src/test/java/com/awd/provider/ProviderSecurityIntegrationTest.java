@@ -1,5 +1,7 @@
 package com.awd.provider;
 
+import com.awd.provider.exception.ServiceUnavailableException;
+import com.awd.provider.client.UserPublicProfile;
 import com.awd.provider.client.CatalogServiceDto;
 import com.awd.provider.client.ServiceCatalogFeignClient;
 import com.awd.provider.client.UserFeignClient;
@@ -11,23 +13,25 @@ import com.awd.provider.enums.ProviderStatus;
 import com.awd.provider.repository.InterventionZoneRepository;
 import com.awd.provider.repository.ProviderRepository;
 import com.awd.provider.repository.SkillRepository;
-import io.jsonwebtoken.Jwts;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import javax.crypto.SecretKey;
 import java.math.BigDecimal;
+import java.security.KeyPair;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -38,11 +42,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Import(ProviderSecurityIntegrationTest.TestJwtConfig.class)
 class ProviderSecurityIntegrationTest {
 
-    @DynamicPropertySource
-    static void jwtProperties(DynamicPropertyRegistry registry) {
-        registry.add("jwt.secret", () -> JwtTestSupport.TEST_SECRET_BASE64);
+    @TestConfiguration
+    static class TestJwtConfig {
+        @Bean
+        @Primary
+        JwtDecoder testJwtDecoder() {
+            return JwtTestSupport.TEST_JWT_DECODER;
+        }
     }
 
     @Autowired
@@ -111,8 +120,8 @@ class ProviderSecurityIntegrationTest {
                 .andExpect(status().isUnauthorized());
 
         // Invalid signature JWT -> 401
-        SecretKey otherKey = Jwts.SIG.HS256.key().build();
-        String forged = JwtTestSupport.tokenWithKey(otherKey, 42L, "sami@servicehub.tn", "ADMIN", 60_000L, null);
+        KeyPair otherKeyPair = JwtTestSupport.generateRsaKeyPair();
+        String forged = JwtTestSupport.tokenWithKeyPair(otherKeyPair, 42L, "sami@servicehub.tn", "ADMIN", 60_000L, null);
         mockMvc.perform(get("/api/providers/" + ownerProvider.getId())
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + forged))
                 .andExpect(status().isUnauthorized());
@@ -252,5 +261,44 @@ class ProviderSecurityIntegrationTest {
         mockMvc.perform(delete("/api/providers/" + ownerProvider.getId())
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminJwt))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void publicDirectory_listsOnlyActiveProvidersWithoutPrivateData() throws Exception {
+        Provider active = new Provider();
+        active.setUserId(77L);
+        active.setDescription("Electricienne");
+        active.setExperienceYears(8);
+        active.setStatus(ProviderStatus.ACTIVE);
+        active = providerRepository.save(active);
+        when(userFeignClient.getPublicProfiles(List.of(77L)))
+                .thenReturn(List.of(new UserPublicProfile(77L, "Yasmine", "BenAli")));
+        String client = "Bearer " + JwtTestSupport.token(5L, "client@servicehub.tn", "CLIENT");
+
+        mockMvc.perform(get("/api/providers/public")).andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/providers/public").header(HttpHeaders.AUTHORIZATION, client))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(active.getId()))
+                .andExpect(jsonPath("$[0].professionalName").value("Yasmine BenAli"))
+                .andExpect(jsonPath("$[0].status").value("ACTIVE"))
+                .andExpect(jsonPath("$[0].email").doesNotExist());
+
+        // La liste complete (avec emails) reste reservee a l'ADMIN
+        mockMvc.perform(get("/api/providers").header(HttpHeaders.AUTHORIZATION, client))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void publicDirectory_staysAvailableWhenUserServiceFails() throws Exception {
+        ownerProvider.setStatus(ProviderStatus.ACTIVE);
+        providerRepository.save(ownerProvider);
+        when(userFeignClient.getPublicProfiles(List.of(42L))).thenThrow(new ServiceUnavailableException("Down"));
+
+        mockMvc.perform(get("/api/providers/public").header(HttpHeaders.AUTHORIZATION,
+                        "Bearer " + JwtTestSupport.token(5L, "client@servicehub.tn", "CLIENT")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].professionalName").value("Provider #" + ownerProvider.getId()));
     }
 }

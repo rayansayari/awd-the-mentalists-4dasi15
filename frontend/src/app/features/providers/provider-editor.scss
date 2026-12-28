@@ -1,0 +1,26 @@
+.years {
+  max-inline-size: 14rem;
+}
+.slots {
+  align-items: center;
+  margin-block-start: 0.35rem;
+}
+.chip button {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.6rem;
+  block-size: 1.6rem;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+  &:hover {
+    background: var(--line);
+    color: var(--ink);
+  }
+}
+.notice {
+  margin-block-end: 0.75rem;
+}

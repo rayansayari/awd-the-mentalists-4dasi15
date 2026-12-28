@@ -1,0 +1,94 @@
+<app-page-header title="Mon compte" />
+
+@if (user.error(); as error) {
+  <app-error [error]="error" (retry)="user.load()" />
+} @else if (user.data(); as data) {
+  <div class="with-aside">
+    <div class="stack">
+      <section class="card">
+        <h2>Informations personnelles</h2>
+        <form class="form" [formGroup]="profile" (ngSubmit)="saveProfile()">
+          @if (profileError(); as failure) {
+            <p class="form-error" role="alert">{{ failure.message }}</p>
+          }
+          <div class="form-row">
+            <label class="field">
+              <span>Prénom</span>
+              <input formControlName="name" autocomplete="given-name" />
+              <app-field-error [control]="profile.controls.name" />
+            </label>
+            <label class="field">
+              <span>Nom</span>
+              <input formControlName="lastname" autocomplete="family-name" />
+              <app-field-error [control]="profile.controls.lastname" />
+            </label>
+          </div>
+          <label class="field">
+            <span>E-mail</span>
+            <input type="email" formControlName="email" autocomplete="email" />
+            <app-field-error [control]="profile.controls.email" />
+          </label>
+          <label class="field">
+            <span>Adresse de la photo (facultatif)</span>
+            <input type="url" formControlName="imageUrl" placeholder="https://" />
+            <app-field-error [control]="profile.controls.imageUrl" />
+          </label>
+          <div class="form-actions">
+            <button type="submit" class="btn" [disabled]="busy() === 'profile' || profile.pristine">Enregistrer</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Mot de passe</h2>
+        <form class="form" [formGroup]="password" (ngSubmit)="savePassword()">
+          @if (passwordError(); as failure) {
+            <p class="form-error" role="alert">{{ failure.message }}</p>
+          }
+          <input type="email" class="sr-only" autocomplete="username" tabindex="-1" aria-hidden="true" [value]="data.email" readonly />
+          <label class="field">
+            <span>Mot de passe actuel</span>
+            <input type="password" formControlName="currentPassword" autocomplete="current-password" />
+            <app-field-error [control]="password.controls.currentPassword" />
+          </label>
+          <div class="form-row">
+            <label class="field">
+              <span>Nouveau mot de passe</span>
+              <input type="password" formControlName="newPassword" autocomplete="new-password" />
+              <span class="hint">8 caractères au minimum.</span>
+              <app-field-error [control]="password.controls.newPassword" />
+            </label>
+            <label class="field">
+              <span>Répétez-le</span>
+              <input type="password" formControlName="confirmation" autocomplete="new-password" />
+              <app-field-error [control]="password.controls.confirmation" />
+              @if (password.controls.confirmation.value) {
+                <app-field-error [control]="password" />
+              }
+            </label>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn" [disabled]="busy() === 'password'">Changer le mot de passe</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <aside class="card stack">
+      <div class="person">
+        <app-avatar [name]="data.name + ' ' + data.lastname" [image]="data.imageUrl" [size]="56" />
+        <div>
+          <strong>{{ data.name }} {{ data.lastname }}</strong>
+          <small>{{ data.email }}</small>
+        </div>
+      </div>
+      <dl class="facts">
+        <div><dt>Rôle</dt><dd><app-status kind="role" [value]="data.role" /></dd></div>
+        <div><dt>Inscription</dt><dd>{{ data.createdAt.slice(0, 10) | day }}</dd></div>
+      </dl>
+      <button type="button" class="btn btn-quiet" (click)="logoutEverywhere()">Déconnecter tous mes appareils</button>
+    </aside>
+  </div>
+} @else {
+  <app-skeleton kind="block" />
+}

@@ -15,9 +15,11 @@ spring:
     listener:
       simple:
         auto-startup: false
-
-jwt:
-  secret: Y2hhbmdlLXRoaXMtc2VjcmV0LWtleS1pbi1wcm9kdWN0aW9uLWF0LWxlYXN0LTMyLWJ5dGVz
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: http://localhost:8080/realms/servicehub/protocol/openid-connect/certs
 
 app:
   rabbitmq:

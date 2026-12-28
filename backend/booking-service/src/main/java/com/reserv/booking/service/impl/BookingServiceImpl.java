@@ -72,6 +72,8 @@ public class BookingServiceImpl implements BookingService {
                 .clientId(request.getClientId())
                 .providerId(request.getProviderId())
                 .serviceId(request.getServiceId())
+                .providerName(externalValidator.findProviderName(request.getProviderId()).orElse(null))
+                .serviceName(externalValidator.findServiceName(request.getServiceId()).orElse(null))
                 .bookingDate(request.getBookingDate())
                 .startTime(request.getStartTime())
                 .endTime(request.getEndTime())
@@ -122,6 +124,13 @@ public class BookingServiceImpl implements BookingService {
             validateStatusTransition(previousStatus, requestedStatus);
         }
 
+        boolean serviceChanged = request.getServiceId() != null
+                && !request.getServiceId().equals(booking.getServiceId());
+        if (serviceChanged && previousStatus != BookingStatus.PENDING) {
+            throw new BookingConflictException(
+                    "La prestation ne peut plus être changée : la réservation est déjà confirmée");
+        }
+
         BigDecimal resolvedPrice = externalValidator.validateAndResolvePriceForUpdate(booking, request);
         validatePrice(resolvedPrice);
 
@@ -135,8 +144,9 @@ public class BookingServiceImpl implements BookingService {
             );
         }
 
-        if (request.getServiceId() != null) {
+        if (serviceChanged) {
             booking.setServiceId(request.getServiceId());
+            booking.setServiceName(externalValidator.findServiceName(request.getServiceId()).orElse(null));
         }
         booking.setBookingDate(request.getBookingDate());
         booking.setStartTime(request.getStartTime());
@@ -347,6 +357,8 @@ public class BookingServiceImpl implements BookingService {
                 .clientId(booking.getClientId())
                 .providerId(booking.getProviderId())
                 .serviceId(booking.getServiceId())
+                .providerName(booking.getProviderName())
+                .serviceName(booking.getServiceName())
                 .bookingDate(booking.getBookingDate())
                 .startTime(booking.getStartTime())
                 .endTime(booking.getEndTime())

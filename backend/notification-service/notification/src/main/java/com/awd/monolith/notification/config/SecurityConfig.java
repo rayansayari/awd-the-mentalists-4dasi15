@@ -1,10 +1,9 @@
 package com.awd.monolith.notification.config;
 
 import com.awd.monolith.notification.dto.ErrorResponse;
-import com.awd.monolith.notification.security.JwtAuthFilter;
+import com.awd.monolith.notification.security.KeycloakJwtAuthenticationConverter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -13,14 +12,16 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.access.AccessDeniedHandler;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 
 /**
- * Stateless security: every endpoint needs a valid JWT, access rules are on the controller methods.
+ * Stateless security (Keycloak OAuth2 Resource Server): every endpoint needs a valid JWT,
+ * access rules are on the controller methods.
  */
 @Configuration
 @EnableMethodSecurity
@@ -29,9 +30,14 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
-            JwtAuthFilter jwtAuthFilter,
+            KeycloakJwtAuthenticationConverter jwtAuthenticationConverter,
             ObjectMapper objectMapper
     ) throws Exception {
+        AuthenticationEntryPoint entryPoint = (request, response, ex) -> writeError(
+                request, response, objectMapper, HttpStatus.UNAUTHORIZED, "Valid JWT required");
+        AccessDeniedHandler deniedHandler = (request, response, ex) -> writeError(
+                request, response, objectMapper, HttpStatus.FORBIDDEN, "Access denied");
+
         return http
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -39,20 +45,13 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors
-                        .authenticationEntryPoint((request, response, ex) -> writeError(
-                                request, response, objectMapper, HttpStatus.UNAUTHORIZED, "Valid JWT required"))
-                        .accessDeniedHandler((request, response, ex) -> writeError(
-                                request, response, objectMapper, HttpStatus.FORBIDDEN, "Access denied")))
-                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                        .authenticationEntryPoint(entryPoint)
+                        .accessDeniedHandler(deniedHandler))
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .authenticationEntryPoint(entryPoint)
+                        .accessDeniedHandler(deniedHandler)
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)))
                 .build();
-    }
-
-    /** The filter only runs inside the security chain, not a second time as a servlet filter. */
-    @Bean
-    public FilterRegistrationBean<JwtAuthFilter> jwtAuthFilterRegistration(JwtAuthFilter jwtAuthFilter) {
-        FilterRegistrationBean<JwtAuthFilter> registration = new FilterRegistrationBean<>(jwtAuthFilter);
-        registration.setEnabled(false);
-        return registration;
     }
 
     private static void writeError(

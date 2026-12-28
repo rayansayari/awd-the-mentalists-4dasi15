@@ -48,6 +48,55 @@ services:
       retries: 10
       start_period: 15s
 
+  mariadb:
+    image: mariadb:11.4
+    container_name: mariadb
+    restart: unless-stopped
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    env_file:
+      - ./.env
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
+      MARIADB_USER: ${DB_USERNAME}
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "127.0.0.1:${MARIADB_HOST_PORT:-3308}:3306"
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb-admin ping -h 127.0.0.1 -u root -p\"$$MARIADB_ROOT_PASSWORD\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: keycloak
+    restart: unless-stopped
+    command: ["start-dev", "--import-realm"]
+    env_file:
+      - ./.env
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      KC_HEALTH_ENABLED: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_HOSTNAME_STRICT: "false"
+    ports:
+      - "127.0.0.1:${KEYCLOAK_HOST_PORT:-8080}:8080"
+    volumes:
+      - keycloak_data:/opt/keycloak/data
+      - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && echo -e 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q 'UP' <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
   eureka-server:
     build:
       context: ./discovery-server/eruka_server
@@ -75,9 +124,17 @@ services:
     depends_on:
       eureka-server:
         condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    env_file:
+      - ./.env
     environment:
       EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka-server:8761/eureka/
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+      KEYCLOAK_INTROSPECTION_ENABLED: "true"
+      KEYCLOAK_INTROSPECTION_URI: http://keycloak:8080/realms/${KEYCLOAK_REALM:-servicehub}/protocol/openid-connect/token/introspect
+      KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-servicehub-backend}
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:-servicehub-backend-dev-secret}
     ports:
       - "9090:9090"
     healthcheck:
@@ -100,6 +157,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      keycloak:
+        condition: service_healthy
     env_file:
       - ./.env
     environment:
@@ -110,6 +169,14 @@ services:
       SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
       EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka-server:8761/eureka/
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+      KEYCLOAK_BASE_URL: http://keycloak:8080
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-servicehub}
+      KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-servicehub-backend}
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:-servicehub-backend-dev-secret}
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/${KEYCLOAK_REALM:-servicehub}/protocol/openid-connect/certs
+      ADMIN_BOOTSTRAP_ENABLED: ${ADMIN_BOOTSTRAP_ENABLED:-true}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@servicehub.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin@12345}
     ports:
       - "8081:8081"
 
@@ -129,9 +196,12 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      keycloak:
+        condition: service_healthy
     env_file:
       - ./.env
     environment:
+      TZ: ${APP_TIMEZONE:-Africa/Tunis}
       SPRING_PROFILES_ACTIVE: integration
 
       DB_URL: jdbc:mysql://mysql:3306/provider_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
@@ -144,7 +214,7 @@ services:
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
 
       EUREKA_URI: http://eureka-server:8761/eureka/
-      JWT_SECRET: ${JWT_SECRET}
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/${KEYCLOAK_REALM:-servicehub}/protocol/openid-connect/certs
 
       EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka-server:8761/eureka/
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
@@ -163,19 +233,21 @@ services:
     depends_on:
       eureka-server:
         condition: service_healthy
-      mysql:
+      mariadb:
         condition: service_healthy
       rabbitmq:
+        condition: service_healthy
+      keycloak:
         condition: service_healthy
     env_file:
       - ./.env
     environment:
+      TZ: ${APP_TIMEZONE:-Africa/Tunis}
       SPRING_PROFILES_ACTIVE: integration
 
-      DB_URL: jdbc:mariadb://mysql:3306/catalogue_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false
+      DB_URL: jdbc:mariadb://mariadb:3306/catalogue_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false
       DB_USERNAME: root
       DB_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
-      SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT: org.hibernate.dialect.MySQLDialect
 
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
@@ -183,12 +255,13 @@ services:
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
 
       EUREKA_URI: http://eureka-server:8761/eureka/
-      JWT_SECRET: ${JWT_SECRET}
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/${KEYCLOAK_REALM:-servicehub}/protocol/openid-connect/certs
 
       EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka-server:8761/eureka/
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
     ports:
-      - "8082:8082"
+      # Port 8082 deja pris sur votre PC ? Ajoutez CATALOGUE_HOST_PORT=8092 dans .env (la Gateway ne change pas)
+      - "${CATALOGUE_HOST_PORT:-8082}:8082"
 
   # ==========================================
   # REVIEW SERVICE
@@ -206,10 +279,14 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      keycloak:
+        condition: service_healthy
     environment:
+      TZ: ${APP_TIMEZONE:-Africa/Tunis}
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/review_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/${KEYCLOAK_REALM:-servicehub}/protocol/openid-connect/certs
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
@@ -220,7 +297,8 @@ services:
       EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka-server:8761/eureka/
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
     ports:
-      - "8086:8086"
+      # Port 8086 deja pris sur votre PC ? Ajoutez REVIEW_HOST_PORT=8096 dans .env (la Gateway ne change pas)
+      - "${REVIEW_HOST_PORT:-8086}:8086"
 
   # ==========================================
   # PAYMENT SERVICE
@@ -234,15 +312,18 @@ services:
     depends_on:
       eureka-server:
         condition: service_healthy
-      mysql:
+      mariadb:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      keycloak:
+        condition: service_healthy
     environment:
-      SPRING_DATASOURCE_URL: jdbc:mariadb://mysql:3306/payment_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false
+      TZ: ${APP_TIMEZONE:-Africa/Tunis}
+      SPRING_DATASOURCE_URL: jdbc:mariadb://mariadb:3306/payment_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false
       DB_USERNAME: root
       DB_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
-      SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT: org.hibernate.dialect.MySQLDialect
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/${KEYCLOAK_REALM:-servicehub}/protocol/openid-connect/certs
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
@@ -264,16 +345,20 @@ services:
     depends_on:
       eureka-server:
         condition: service_healthy
-      mysql:
+      mariadb:
         condition: service_healthy
       rabbitmq:
+        condition: service_healthy
+      keycloak:
         condition: service_healthy
     env_file:
       - ./.env
     environment:
+      TZ: ${APP_TIMEZONE:-Africa/Tunis}
       SERVER_PORT: 8084
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/${KEYCLOAK_REALM:-servicehub}/protocol/openid-connect/certs
 
-      DB_URL: jdbc:mariadb://mysql:3306/booking_db?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true
+      DB_URL: jdbc:mariadb://mariadb:3306/booking_db?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true
       DB_USERNAME: root
       DB_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
 
@@ -288,7 +373,7 @@ services:
       BOOKING_SYNC_VALIDATION_ENABLED: "true"
       USER_SERVICE_URL: http://user-service:8081
       PROVIDER_SERVICE_URL: http://provider-service:8083
-      CATALOGUE_SERVICE_URL: http://host.docker.internal:8082
+      CATALOGUE_SERVICE_URL: http://catalogue-service:8082
     ports:
       - "8084:8084"
 
@@ -308,7 +393,10 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      keycloak:
+        condition: service_healthy
     environment:
+      TZ: ${APP_TIMEZONE:-Africa/Tunis}
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/notification_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       DB_USERNAME: root
       DB_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
@@ -318,10 +406,12 @@ services:
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
       EUREKA_URI: http://eureka-server:8761/eureka/
       PROVIDER_SERVICE_URL: http://provider-service:8083
-      JWT_SECRET: ${JWT_SECRET}
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/${KEYCLOAK_REALM:-servicehub}/protocol/openid-connect/certs
     ports:
       - "8087:8087"
 
 volumes:
   mysql_data:
+  mariadb_data:
+  keycloak_data:
   rabbitmq_data:

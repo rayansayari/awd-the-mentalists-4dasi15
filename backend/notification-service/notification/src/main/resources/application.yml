@@ -29,10 +29,11 @@ spring:
           max-retries: 3
           initial-interval: 1s
           multiplier: 2
-
-# Must be the same secret as the User Service
-jwt:
-  secret: ${JWT_SECRET:Y2hhbmdlLXRoaXMtc2VjcmV0LWtleS1pbi1wcm9kdWN0aW9uLWF0LWxlYXN0LTMyLWJ5dGVz}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8080/realms/servicehub/protocol/openid-connect/certs}
 
 app:
   rabbitmq:

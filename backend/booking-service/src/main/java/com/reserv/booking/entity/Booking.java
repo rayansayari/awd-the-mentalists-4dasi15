@@ -55,6 +55,14 @@ public class Booking {
     @Column(name = "service_id", nullable = false)
     private Long serviceId;
 
+    /** Nom du prestataire au moment de la réservation (null pour les réservations antérieures). */
+    @Column(name = "provider_name")
+    private String providerName;
+
+    /** Nom de la prestation au moment de la réservation (null pour les réservations antérieures). */
+    @Column(name = "service_name")
+    private String serviceName;
+
     @Column(name = "booking_date", nullable = false)
     private LocalDate bookingDate;
 
